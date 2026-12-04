@@ -21,8 +21,6 @@ Feature requests and questions about using MHT in a piece or a study are welcome
    ```bash
    npm test
    ```
-
-   If you change a formula that exists both in the tracker (`tracker.html`) and in the Max package (`max_package/MHT Tracker/javascript`), change both: the tests compare them value by value.
 4. New sensors: add their card to Setup, describe how to connect them in **HOW TO CONNECT**, and document their Max messages in the README.
 
 By contributing you agree that your contribution is released under the GNU General Public License v3.0 or later.

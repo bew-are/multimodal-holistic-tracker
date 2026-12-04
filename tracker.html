@@ -22,7 +22,7 @@
                         d.innerHTML = '<div style="font-weight:bold;font-size:18px">MHT is not running on this Mac</div>' +
                             '<button id="mhtStart" style="font:bold 15px -apple-system,sans-serif;padding:12px 26px;background:#fff;color:#000;border:none;cursor:pointer">&#9654; Start MHT on this Mac</button>' +
                             '<div id="mhtWait" style="color:#888;font-size:13px;max-width:520px;line-height:1.6">Opens the Max patch; the tracker then moves to localhost by itself.<br>' +
-                            'If nothing happens: open a Max patch that contains the [mht] object (max_package).</div>';
+                            'If nothing happens: run start_mht.command (or npm start), or open mht_bridge.maxpat in Max.</div>';
                         document.body.appendChild(d);
                         d.querySelector('#mhtStart').onclick = function () {
                             document.getElementById('mhtWait').textContent = 'Starting MHT... (if the browser asks, allow it to open the MHT app)';

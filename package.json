@@ -1,7 +1,7 @@
 {
   "name": "multimodal-holistic-tracker",
-  "version": "0.1.0",
-  "description": "Browser-based multimodal gesture tracker for augmented musical performance: anatomical degrees of freedom, muscle and audio features, cross-modal descriptors, bridge to Max/MSP.",
+  "version": "0.1.1",
+  "description": "Browser-based multimodal gesture tracker for augmented musical performance: anatomical degrees of freedom, muscle and audio features, cross-modal descriptors, local bridge to Max/MSP.",
   "license": "GPL-3.0-or-later",
   "author": "Roberto Maria Mongardini",
   "repository": {
@@ -10,7 +10,7 @@
   },
   "scripts": {
     "start": "node mht_bridge_max.js",
-    "test": "node instrument/test_instrument.js && node max_package/tools/check_multimodal_formulas.js \"$PWD\" && node max_package/tools/check_audio_formulas.js \"$PWD\" && node max_package/tools/check_serial_formulas.js \"$PWD\" && node tools/check_lidar_tracker.js"
+    "test": "node instrument/test_instrument.js && node tests/check_lidar_tracker.js"
   },
   "dependencies": {
     "cors": "^2.8.6",

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.1 — 2026-12-04
+
+- The repository now contains only the browser system. The Max package and the stand-alone tools are no longer distributed; a minimal Max patch, `mht_bridge.maxpat`, shows how to run the bridge in Max and receive the data, and the README explains the connection.
+- The granulation test of the audio engine uses a fixed random sequence, so it gives the same result on every run.
+
 ## 0.1.0 — 2026-12-04
 
 First public release.

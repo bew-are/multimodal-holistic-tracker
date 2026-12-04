@@ -23,7 +23,7 @@ Gesture tracking for live electronics is usually *additive*: cameras, inertial s
 
 - **Google Chrome** or another Chromium-based browser (Web Bluetooth and Web Serial are Chromium-only). MHT is developed and tested on macOS; the launcher `start_mht.command` and the Max package are macOS-oriented, while the browser part should also run on Windows and Linux (not yet tested).
 - **Node.js 18+** (for the local bridge that serves the tracker and talks to Max)
-- Optional: **Max 8/9** with Node for Max; **Python 3** with `depthai` for Luxonis OAK cameras; `ffmpeg` to add Max audio to recorded videos
+- Optional: **Max 8/9** (Node for Max is included in Max) to receive the data; **Python 3** with `depthai` for Luxonis OAK cameras; `ffmpeg` to add Max audio to recorded videos
 
 All browser libraries, the MediaPipe engine and its models are included in `vendor/`: the tracker works offline.
 
@@ -46,9 +46,11 @@ npm install
 
 The Setup window explains how to connect each device (**HOW TO CONNECT**). The **ROUTING** panel lists every message sent to Max and lets you rename or mute it.
 
-### In Max
+### Connecting to Max
 
-Every value leaves the bridge as a plain Max message, for example:
+The bridge (`mht_bridge_max.js`) is a Node for Max script: run inside Max, it serves the tracker and sends every value out of its outlet as a plain Max message. The repository includes a minimal patch, **`mht_bridge.maxpat`**: open it in Max from this folder and it starts the bridge by itself (`node.script mht_bridge_max.js @autostart 1`); the first time, click **script npm install** to install the bridge's dependencies. Then open <http://localhost:8081/tracker.html> in Chrome (or run `start_mht.command`, which reuses the bridge already running in Max).
+
+Messages look like this:
 
 ```
 metrics right fingers 0.42
@@ -59,15 +61,7 @@ multimodal stiffnessIndex 0.12
 lidar touch 1 0.42 0.63
 ```
 
-There are two ways to receive them:
-
-- **The `[mht]` object** (`max_package/MHT Tracker`): link the package into your Max packages folder, restart Max, type `mht` in an object box and open its help.
-
-  ```bash
-  ln -s "$PWD/max_package/MHT Tracker" "$HOME/Documents/Max 9/Packages/MHT Tracker"
-  ```
-
-- **`node.script mht_bridge_max.js`** in your own patch, with `[route metrics sensor multimodal ...]` after it.
+Connect the left outlet of `[node.script mht_bridge_max.js]` to `[route metrics sensor multimodal lidar ...]` and take each value from there, e.g. `[route metrics]` → `[route right]` → `[route fingers pron x y]`. The **ROUTING** panel of the tracker shows every selector that is currently being sent and can copy a ready `[route ...]` object. To use the bridge in your own patch, copy the `node.script` object of `mht_bridge.maxpat` into it and save the patch in this folder (Node for Max looks for the script next to the patch). Without Max, `npm start` runs the same bridge as a plain Node.js server: the tracker, the recordings and the built-in sound output work the same way.
 
 ### Built-in sound output
 
@@ -81,9 +75,9 @@ The **OUTPUT** panel contains a small audio engine (convolution, knuckle-hit tri
 | `analysis.html` | multi-session analysis of recorded files |
 | `instrument/` | built-in audio engine (`mht_dsp.js`, AudioWorklet), mapping (`mht_map.js`), panel (`mht_instrument.js`) and its tests |
 | `mht_bridge_max.js`, `mht_modcache.js` | local HTTP bridge (port 8081, this computer only) that serves the tracker and forwards data to Max |
-| `max_package/` | Max package with the `[mht]` object, a browser-free camera engine (Python), serial and LiDAR readers, and formula checks in `max_package/tools/` |
+| `mht_bridge.maxpat` | minimal Max patch that runs the bridge with Node for Max |
 | `luxonis_uvc.py`, `luxonis_stream_server.py` | Luxonis OAK camera and depth server |
-| `tools/` | stand-alone IMU servers and visualisers, armband and LiDAR checks |
+| `tests/` | automated tests |
 | `vendor/` | offline copies of third-party libraries and models (see `THIRD_PARTY_NOTICES.md`) |
 | `paper/` | short paper describing the software |
 
@@ -93,7 +87,7 @@ The **OUTPUT** panel contains a small audio engine (convolution, knuckle-hit tri
 npm test
 ```
 
-runs the engine tests of the built-in instrument and checks that the Max package computes exactly the same values as the tracker (cross-modal descriptors, audio features, serial sensors) and that the LiDAR contact tracker behaves as expected on a simulated laser. The tests need no dependencies and run on every push (GitHub Actions).
+runs the tests of the built-in audio engine (delay, reverb, pitch, FM, granulation, convolution and knuckle-hit trigger, measured on rendered audio) and of the LiDAR contact tracker of `tracker.html` on a simulated laser. The tests need no dependencies and run on every push (GitHub Actions).
 
 ## Citing
 

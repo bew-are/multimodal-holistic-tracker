@@ -10,4 +10,4 @@ MHT includes offline copies of the following components in `vendor/`. They are d
 | Instrument Serif (fonts) | `vendor/fonts/InstrumentSerif-*` | SIL Open Font License 1.1 |
 | JetBrains Mono (fonts) | `vendor/fonts/JetBrainsMono-*` | SIL Open Font License 1.1 |
 
-Node.js dependencies installed by `npm install` (`express`, `cors`) are MIT-licensed. The optional Python components use `depthai` (Luxonis, MIT), `opencv-python` (Apache 2.0) and `mediapipe` (Apache 2.0), installed separately.
+Node.js dependencies installed by `npm install` (`express`, `cors`) are MIT-licensed. The optional Luxonis camera server uses `depthai` (Luxonis, MIT), installed separately.

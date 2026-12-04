@@ -1,4 +1,6 @@
 // node test_instrument.js : measures the engine and the mapping (no audio device needed)
+// fixed random sequence (granulation places grains at random): the same result on every run
+{ let seed = 12345; Math.random = () => (seed = (seed * 16807) % 2147483647) / 2147483647; }
 const { Engine } = require('./mht_dsp.js'), M = require('./mht_map.js'); const SR = 48000; let bad = 0;
 const ok = (n, c, d) => { console.log((c ? 'OK   ' : 'FAIL ') + n + '  ' + d); if (!c) bad++; };
 function run(f, sec, cfg, eng, kf) {             // kf: samples for the convolution (second input)
