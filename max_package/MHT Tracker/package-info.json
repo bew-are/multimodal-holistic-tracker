@@ -1,0 +1,11 @@
+{
+	"name" : "MHT Tracker",
+	"displayname" : "MHT Tracker",
+	"version" : "0.1.0",
+	"author" : "MHT",
+	"description" : "Multimodal Holistic Tracker as a Max object: [mht] (prototype).",
+	"max_version_min" : "8.6",
+	"os" : { "macintosh" : { "platform" : [ "x64", "aarch64" ], "min_version" : "none" } },
+	"tags" : [ "tracking", "mediapipe", "gesture" ],
+	"website" : ""
+}

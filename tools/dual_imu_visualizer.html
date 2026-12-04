@@ -1,0 +1,499 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8">
+  <title>Dual-IMU Arm Tracking: WitMotion (Braccio) + Colmi R02 (Mano)</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: #080b11;
+      color: #e2e8f0;
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      overflow: hidden;
+      width: 100vw;
+      height: 100vh;
+    }
+    #canvas-container {
+      width: 100%;
+      height: 100%;
+      position: absolute;
+      top: 0;
+      left: 0;
+      z-index: 1;
+    }
+    #overlay {
+      position: absolute;
+      top: 20px;
+      left: 20px;
+      z-index: 10;
+      background: rgba(15, 23, 42, 0.94);
+      backdrop-filter: blur(14px);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      border-radius: 14px;
+      padding: 18px 22px;
+      width: 440px;
+      box-shadow: 0 20px 40px rgba(0,0,0,0.6);
+    }
+    h1 {
+      font-size: 1.15rem;
+      font-weight: 700;
+      margin-bottom: 6px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      color: #38bdf8;
+    }
+    .badge {
+      font-size: 0.72rem;
+      padding: 3px 8px;
+      border-radius: 999px;
+      background: rgba(239, 68, 68, 0.15);
+      color: #f87171;
+      border: 1px solid rgba(239, 68, 68, 0.3);
+      font-weight: 600;
+    }
+    .badge.online {
+      background: rgba(34, 197, 94, 0.15);
+      color: #4ade80;
+      border-color: rgba(34, 197, 94, 0.3);
+    }
+    .badge.warning {
+      background: rgba(245, 158, 11, 0.15);
+      color: #fbbf24;
+      border-color: rgba(245, 158, 11, 0.3);
+    }
+    .sensor-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      margin-top: 10px;
+    }
+    .card {
+      background: rgba(0, 0, 0, 0.4);
+      padding: 10px 12px;
+      border-radius: 10px;
+      border: 1px solid rgba(255, 255, 255, 0.06);
+    }
+    .card.blue { border-left: 4px solid #38bdf8; }
+    .card.green { border-left: 4px solid #10b981; }
+    .card.cyan { border-left: 4px solid #06b6d4; grid-column: span 2; }
+    .card h3 {
+      font-size: 0.70rem;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      color: #94a3b8;
+      margin-bottom: 4px;
+      display: flex;
+      justify-content: space-between;
+    }
+    .card .val {
+      font-family: 'SF Mono', Menlo, Consolas, monospace;
+      font-size: 0.82rem;
+      line-height: 1.4;
+    }
+    .actions {
+      margin-top: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .btn-row {
+      display: flex;
+      gap: 8px;
+    }
+    button {
+      flex: 1;
+      padding: 10px 14px;
+      border: none;
+      border-radius: 8px;
+      color: white;
+      font-weight: 600;
+      font-size: 0.85rem;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+    .btn-ble { background: #10b981; }
+    .btn-ble:hover { background: #059669; }
+    .btn-force { background: #f59e0b; }
+    .btn-force:hover { background: #d97706; }
+    .btn-calib { background: #3b82f6; }
+    .btn-calib:hover { background: #2563eb; }
+    #instructions {
+      position: absolute;
+      bottom: 24px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 10;
+      background: rgba(15, 23, 42, 0.85);
+      backdrop-filter: blur(8px);
+      padding: 8px 20px;
+      border-radius: 999px;
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      font-size: 0.85rem;
+      color: #94a3b8;
+      pointer-events: none;
+    }
+  </style>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+</head>
+<body>
+  <div id="canvas-container"></div>
+
+  <div id="overlay">
+    <h1>
+      <span>Dual-IMU Biomeccanico</span>
+    </h1>
+    <p style="font-size: 0.78rem; color: #94a3b8; margin-top: 2px;">
+      <b>WitMotion (USB):</b> Spalla ➔ Gomito | <b>Colmi R02 (BLE):</b> Gomito ➔ Mano
+    </p>
+
+    <div class="sensor-row">
+      <!-- Card 1: WitMotion -->
+      <div class="card blue">
+        <h3>
+          <span>🔵 WitMotion (Braccio)</span>
+          <span id="badge-wit" class="badge">In attesa...</span>
+        </h3>
+        <div class="val" id="wit-val">
+          Roll: 0.0°<br>Pitch: 0.0°<br>Yaw: 0.0°
+        </div>
+      </div>
+
+      <!-- Card 2: Colmi R02 -->
+      <div class="card green">
+        <h3>
+          <span>🟢 Colmi R02 (Mano)</span>
+          <span id="badge-colmi" class="badge">Disconnesso</span>
+        </h3>
+        <div class="val" id="colmi-val">
+          Pitch: 0.0°<br>Roll: 0.0°<br>Z-Acc: 0.0
+        </div>
+      </div>
+
+      <!-- Card 3: Coordinate 3D -->
+      <div class="card cyan">
+        <h3><span>Coordinate 3D Mano (Metri)</span></h3>
+        <div class="val" id="coords-val" style="font-size: 0.95rem; color: #38bdf8;">
+          X: 0.00m | Y: -0.55m | Z: 0.00m
+        </div>
+      </div>
+    </div>
+
+    <div class="actions">
+      <div class="btn-row">
+        <button id="btn-colmi" class="btn-ble">Connetti Colmi R02</button>
+        <button id="btn-force" class="btn-force" title="Mostra tutti i dispositivi Bluetooth vicini senza filtri">⚡ FORZA CONNESSIONE (Tutti i BLE)</button>
+      </div>
+      <button id="btn-calib" class="btn-calib">Azzera Posizione Braccio (Spazio)</button>
+    </div>
+  </div>
+
+  <div id="instructions">
+    Trascina per ruotare la visuale 3D • Spazio per calibrare posizione di riposo
+  </div>
+
+  <script>
+    // ==========================================
+    // 3D SCENE SETUP
+    // ==========================================
+    const container = document.getElementById('canvas-container');
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x080b11);
+
+    const camera = new THREE.PerspectiveCamera(50, window.innerWidth / window.innerHeight, 0.01, 100);
+    camera.position.set(0, 0.2, 1.8);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(window.devicePixelRatio);
+    container.appendChild(renderer.domElement);
+
+    const controls = new THREE.OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.05;
+
+    const grid = new THREE.GridHelper(4, 16, 0x334155, 0x1e293b);
+    grid.position.y = -0.8;
+    scene.add(grid);
+
+    scene.add(new THREE.AmbientLight(0xffffff, 0.8));
+    const dl = new THREE.DirectionalLight(0xffffff, 0.9);
+    dl.position.set(3, 5, 4);
+    scene.add(dl);
+
+    // ==========================================
+    // MODELLO DEL BRACCIO BIOMECCANICO A 2 SEGMENTI
+    // ==========================================
+    const L1 = 0.30;
+    const L2 = 0.25;
+
+    const shoulderMesh = new THREE.Mesh(
+      new THREE.SphereGeometry(0.045, 24, 24),
+      new THREE.MeshStandardMaterial({ color: 0x3b82f6, metalness: 0.6 })
+    );
+    shoulderMesh.position.set(0, 0.2, 0);
+    scene.add(shoulderMesh);
+
+    const armMat = new THREE.MeshStandardMaterial({ color: 0x38bdf8, roughness: 0.3 });
+    const upperArmMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.020, 0.020, L1, 16), armMat);
+    scene.add(upperArmMesh);
+
+    const elbowMesh = new THREE.Mesh(
+      new THREE.SphereGeometry(0.035, 24, 24),
+      new THREE.MeshStandardMaterial({ color: 0x06b6d4 })
+    );
+    scene.add(elbowMesh);
+
+    const forearmMat = new THREE.MeshStandardMaterial({ color: 0x10b981, roughness: 0.3 });
+    const foreArmMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.016, L2, 16), forearmMat);
+    scene.add(foreArmMesh);
+
+    const handGroup = new THREE.Group();
+    const handMesh = new THREE.Mesh(
+      new THREE.SphereGeometry(0.035, 24, 24),
+      new THREE.MeshStandardMaterial({ color: 0x34d399, emissive: 0x059669, emissiveIntensity: 0.3 })
+    );
+    handGroup.add(handMesh);
+    
+    const ringMesh = new THREE.Mesh(
+      new THREE.TorusGeometry(0.038, 0.007, 16, 32),
+      new THREE.MeshStandardMaterial({ color: 0xfbbf24, metalness: 0.9, roughness: 0.1 })
+    );
+    ringMesh.rotation.x = Math.PI / 2;
+    handGroup.add(ringMesh);
+    scene.add(handGroup);
+
+    const MAX_POINTS = 300;
+    const trailPositions = new Float32Array(MAX_POINTS * 3);
+    const trailGeo = new THREE.BufferGeometry();
+    trailGeo.setAttribute('position', new THREE.BufferAttribute(trailPositions, 3));
+    const trailLine = new THREE.Line(trailGeo, new THREE.LineBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.8 }));
+    scene.add(trailLine);
+    let trailIndex = 0;
+
+    function addTrailPoint(pos) {
+      if (trailIndex < MAX_POINTS) {
+        trailPositions[trailIndex * 3]     = pos.x;
+        trailPositions[trailIndex * 3 + 1] = pos.y;
+        trailPositions[trailIndex * 3 + 2] = pos.z;
+        trailIndex++;
+      } else {
+        for (let i = 0; i < (MAX_POINTS - 1) * 3; i++) {
+          trailPositions[i] = trailPositions[i + 3];
+        }
+        trailPositions[(MAX_POINTS - 1) * 3]     = pos.x;
+        trailPositions[(MAX_POINTS - 1) * 3 + 1] = pos.y;
+        trailPositions[(MAX_POINTS - 1) * 3 + 2] = pos.z;
+      }
+      trailGeo.attributes.position.needsUpdate = true;
+      trailGeo.setDrawRange(0, trailIndex);
+    }
+
+    function positionCylinder(cylinder, p1, p2) {
+      const dir = new THREE.Vector3().subVectors(p2, p1);
+      cylinder.position.copy(p1).addScaledVector(dir, 0.5);
+      cylinder.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.clone().normalize());
+    }
+
+    // ==========================================
+    // STATO ORIENTAMENTO E DATI
+    // ==========================================
+    let armRot = { roll: 0, pitch: 0, yaw: 0 };
+    let ringRot = { pitch: 0, roll: 0, accZ: 0 };
+    let calibArm = { roll: 0, pitch: 0, yaw: 0 };
+    let calibRing = { pitch: 0, roll: 0 };
+
+    const badgeWit = document.getElementById('badge-wit');
+    const badgeColmi = document.getElementById('badge-colmi');
+    const witVal = document.getElementById('wit-val');
+    const colmiVal = document.getElementById('colmi-val');
+    const coordsVal = document.getElementById('coords-val');
+
+    // Server-Sent Events per WitMotion (via USB)
+    const evtSource = new EventSource('/events');
+    evtSource.onmessage = (e) => {
+      try {
+        const msg = JSON.parse(e.data);
+        if (msg.type === 'arm_update') {
+          armRot = msg.arm;
+          badgeWit.innerText = `${msg.hz_arm || 10} Hz (Online)`;
+          badgeWit.classList.add('online');
+          witVal.innerHTML = `Roll: ${armRot.roll.toFixed(1)}°<br>Pitch: ${armRot.pitch.toFixed(1)}°<br>Yaw: ${armRot.yaw.toFixed(1)}°`;
+        }
+      } catch (err) {}
+    };
+
+    // ==========================================
+    // LOGICA DI CONNESSIONE BLUETOOTH COLMI R02
+    // ==========================================
+    const SERVICE_UUID = "6e40fff0-b5a3-f393-e0a9-e50e24dcca9e";
+    const CHAR_NOTIFY   = "6e400003-b5a3-f393-e0a9-e50e24dcca9e";
+    const CHAR_WRITE    = "6e400002-b5a3-f393-e0a9-e50e24dcca9e";
+
+    async function connectColmi(forceAllDevices = false) {
+      try {
+        badgeColmi.innerText = forceAllDevices ? "Scansione globale..." : "Ricerca Colmi...";
+        badgeColmi.className = "badge warning";
+
+        let requestOptions;
+        if (forceAllDevices) {
+          // Modalità forzata: come nel tuo holistictracker, accetta tutti i dispositivi vicini
+          requestOptions = {
+            acceptAllDevices: true,
+            optionalServices: [SERVICE_UUID]
+          };
+        } else {
+          // Modalità con filtro per nome
+          requestOptions = {
+            filters: [
+              { namePrefix: "R02" }, 
+              { namePrefix: "Colmi" }, 
+              { namePrefix: "R0" },
+              { namePrefix: "Smart" }
+            ],
+            optionalServices: [SERVICE_UUID]
+          };
+        }
+
+        console.log("Richiesta Bluetooth Device:", requestOptions);
+        const device = await navigator.bluetooth.requestDevice(requestOptions);
+
+        badgeColmi.innerText = "Connessione a GATT...";
+        console.log("Dispositivo selezionato:", device.name, device.id);
+
+        device.addEventListener('gattserverdisconnected', () => {
+          badgeColmi.innerText = "Disconnesso";
+          badgeColmi.className = "badge";
+          document.getElementById('btn-colmi').innerText = "Riconnetti Colmi R02";
+          document.getElementById('btn-colmi').style.background = "#10b981";
+        });
+
+        const server = await device.gatt.connect();
+        badgeColmi.innerText = "Lettura Servizi...";
+
+        const service = await server.getPrimaryService(SERVICE_UUID);
+        const notifyChar = await service.getCharacteristic(CHAR_NOTIFY);
+        const writeChar = await service.getCharacteristic(CHAR_WRITE);
+
+        await notifyChar.startNotifications();
+        badgeColmi.innerText = "Online (BLE)";
+        badgeColmi.className = "badge online";
+        document.getElementById('btn-colmi').innerText = `✅ ${device.name || 'Colmi R02'} Connesso`;
+        document.getElementById('btn-colmi').style.background = "#059669";
+
+        notifyChar.addEventListener('characteristicvaluechanged', (evt) => {
+          const val = evt.target.value;
+          const len = val.byteLength;
+          const data = new Uint8Array(len);
+          for (let i = 0; i < len; i++) data[i] = val.getUint8(i);
+
+          // Parser Colmi R02 IMU (0xA1 0x03)
+          if (data[0] === 0xA1 && data[1] === 0x03) {
+            let accX_raw = (data[6] << 4) | (data[7] & 0xF);
+            let accX = accX_raw & (1 << 11) ? accX_raw - (1 << 12) : accX_raw;
+            let accY_raw = (data[2] << 4) | (data[3] & 0xF);
+            let accY = accY_raw & (1 << 11) ? accY_raw - (1 << 12) : accY_raw;
+            let accZ_raw = (data[4] << 4) | (data[5] & 0xF);
+            let accZ = accZ_raw & (1 << 11) ? accZ_raw - (1 << 12) : accZ_raw;
+
+            let pitch = Math.atan2(accY, Math.sqrt(accX*accX + accZ*accZ)) * (180 / Math.PI);
+            let roll = Math.atan2(-accX, accZ) * (180 / Math.PI);
+
+            ringRot = { pitch, roll, accZ };
+            colmiVal.innerHTML = `Pitch: ${pitch.toFixed(1)}°<br>Roll: ${roll.toFixed(1)}°<br>Z-Acc: ${accZ}`;
+          }
+        });
+
+        // Avvio stream sensori raw (comando 0xa1 0x04 con checksum 0xa5 dal tuo holistictracker)
+        const startCmd = new Uint8Array([0xa1, 0x04, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xa5]);
+        if (writeChar.properties.writeWithoutResponse) {
+          await writeChar.writeValueWithoutResponse(startCmd);
+        } else {
+          await writeChar.writeValue(startCmd);
+        }
+        console.log("Comando stream avviato su Colmi R02 con successo!");
+
+      } catch (err) {
+        console.error("Errore connessione BLE:", err);
+        badgeColmi.innerText = "Non connesso";
+        badgeColmi.className = "badge";
+      }
+    }
+
+    document.getElementById('btn-colmi').addEventListener('click', () => connectColmi(false));
+    document.getElementById('btn-force').addEventListener('click', () => connectColmi(true));
+
+    function calibrateZero() {
+      calibArm = { ...armRot };
+      calibRing = { ...ringRot };
+      trailIndex = 0;
+      trailGeo.setDrawRange(0, 0);
+    }
+
+    document.getElementById('btn-calib').addEventListener('click', calibrateZero);
+    window.addEventListener('keydown', (e) => {
+      if (e.code === 'Space') {
+        e.preventDefault();
+        calibrateZero();
+      }
+    });
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    // ==========================================
+    // LOOP DI CALCOLO CINEMATICA DIRETTA (FK)
+    // ==========================================
+    const shoulderPos = shoulderMesh.position;
+    const elbowPos = new THREE.Vector3();
+    const handPos = new THREE.Vector3();
+
+    function animate() {
+      requestAnimationFrame(animate);
+
+      // 1. Spalla -> Gomito (WitMotion)
+      const dPitch1 = (armRot.pitch - calibArm.pitch) * (Math.PI / 180);
+      const dYaw1   = (armRot.yaw - calibArm.yaw) * (Math.PI / 180);
+
+      const armDir = new THREE.Vector3(
+        Math.sin(dYaw1) * Math.cos(dPitch1),
+       -Math.cos(dPitch1),
+       -Math.sin(dPitch1)
+      ).normalize();
+
+      elbowPos.copy(shoulderPos).addScaledVector(armDir, L1);
+      elbowMesh.position.copy(elbowPos);
+      positionCylinder(upperArmMesh, shoulderPos, elbowPos);
+
+      // 2. Gomito -> Mano (Colmi R02)
+      const dPitch2 = (ringRot.pitch - calibRing.pitch) * (Math.PI / 180);
+      const dRoll2  = (ringRot.roll - calibRing.roll) * (Math.PI / 180);
+
+      const forearmDir = new THREE.Vector3(
+        armDir.x + Math.sin(dRoll2) * 0.7,
+        armDir.y + Math.sin(dPitch2) * 0.8,
+        armDir.z - Math.cos(dPitch2) * 0.5
+      ).normalize();
+
+      handPos.copy(elbowPos).addScaledVector(forearmDir, L2);
+      handGroup.position.copy(handPos);
+      positionCylinder(foreArmMesh, elbowPos, handPos);
+
+      addTrailPoint(handPos);
+
+      const rx = handPos.x - shoulderPos.x;
+      const ry = handPos.y - shoulderPos.y;
+      const rz = handPos.z - shoulderPos.z;
+      coordsVal.innerText = `X: ${rx.toFixed(2)}m | Y: ${ry.toFixed(2)}m | Z: ${rz.toFixed(2)}m`;
+
+      controls.update();
+      renderer.render(scene, camera);
+    }
+    animate();
+  </script>
+</body>
+</html>

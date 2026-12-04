@@ -1,0 +1,367 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8">
+  <title>Kinematic Arm Tracking - Zero Drift</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: #080b11;
+      color: #e2e8f0;
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      overflow: hidden;
+      width: 100vw;
+      height: 100vh;
+    }
+    #canvas-container {
+      width: 100%;
+      height: 100%;
+      position: absolute;
+      top: 0;
+      left: 0;
+      z-index: 1;
+    }
+    #overlay {
+      position: absolute;
+      top: 20px;
+      left: 20px;
+      z-index: 10;
+      background: rgba(15, 23, 42, 0.92);
+      backdrop-filter: blur(14px);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      border-radius: 14px;
+      padding: 18px 22px;
+      width: 400px;
+      box-shadow: 0 20px 40px rgba(0,0,0,0.6);
+    }
+    h1 {
+      font-size: 1.15rem;
+      font-weight: 700;
+      margin-bottom: 6px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      color: #38bdf8;
+    }
+    .badge {
+      font-size: 0.75rem;
+      padding: 3px 10px;
+      border-radius: 999px;
+      background: rgba(34, 197, 94, 0.15);
+      color: #4ade80;
+      border: 1px solid rgba(34, 197, 94, 0.3);
+      font-weight: 600;
+    }
+    .metric-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      margin-top: 12px;
+    }
+    .card {
+      background: rgba(0, 0, 0, 0.4);
+      padding: 10px 12px;
+      border-radius: 10px;
+      border: 1px solid rgba(255, 255, 255, 0.06);
+    }
+    .card.blue { border-left: 4px solid #38bdf8; grid-column: span 2; }
+    .card.green { border-left: 4px solid #10b981; grid-column: span 2; }
+    .card h3 {
+      font-size: 0.70rem;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      color: #94a3b8;
+      margin-bottom: 4px;
+    }
+    .card .val {
+      font-family: 'SF Mono', Menlo, Consolas, monospace;
+      font-size: 0.85rem;
+      line-height: 1.4;
+    }
+    .actions {
+      margin-top: 14px;
+      display: flex;
+      gap: 8px;
+    }
+    button {
+      flex: 1;
+      padding: 10px 14px;
+      border: none;
+      border-radius: 8px;
+      background: #2563eb;
+      color: white;
+      font-weight: 600;
+      font-size: 0.88rem;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+    button:hover { background: #1d4ed8; }
+    #instructions {
+      position: absolute;
+      bottom: 24px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 10;
+      background: rgba(15, 23, 42, 0.85);
+      backdrop-filter: blur(8px);
+      padding: 8px 20px;
+      border-radius: 999px;
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      font-size: 0.85rem;
+      color: #94a3b8;
+      pointer-events: none;
+    }
+  </style>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+</head>
+<body>
+  <div id="canvas-container"></div>
+
+  <div id="overlay">
+    <h1>
+      <span>Cinematica Braccio (Zero Drift)</span>
+      <span id="hz-badge" class="badge">In attesa...</span>
+    </h1>
+    <p style="font-size: 0.78rem; color: #94a3b8; margin-top: 2px;">
+      Posizione 3D geometrica calcolata dalla catena cinematica Spalla ➔ Gomito ➔ Mano.
+    </p>
+
+    <div class="metric-grid">
+      <div class="card blue">
+        <h3>Quaternione Orientamento (x, y, z, w)</h3>
+        <div class="val" id="quat-val">X: 0.00 | Y: 0.00 | Z: 0.00 | W: 1.00</div>
+      </div>
+      <div class="card green">
+        <h3>Posizione Mano 3D (Metri dalla spalla)</h3>
+        <div class="val" id="hand-pos">X: 0.00m | Y: -0.55m | Z: 0.00m</div>
+      </div>
+    </div>
+
+    <div class="actions">
+      <button id="btn-calibrate">Calibra Posizione Iniziale (Spazio)</button>
+    </div>
+  </div>
+
+  <div id="instructions">
+    Trascina per ruotare la camera 3D • Spazio per calibrare lo zero frontale
+  </div>
+
+  <script>
+    const container = document.getElementById('canvas-container');
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x080b11);
+
+    const camera = new THREE.PerspectiveCamera(50, window.innerWidth / window.innerHeight, 0.01, 100);
+    camera.position.set(0, 0.2, 1.8);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(window.devicePixelRatio);
+    renderer.shadowMap.enabled = true;
+    container.appendChild(renderer.domElement);
+
+    const controls = new THREE.OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.05;
+    controls.target.set(0, 0, 0);
+
+    // Griglia
+    const grid = new THREE.GridHelper(4, 16, 0x334155, 0x1e293b);
+    grid.position.y = -0.8;
+    scene.add(grid);
+
+    // Luci
+    scene.add(new THREE.AmbientLight(0xffffff, 0.8));
+    const dl = new THREE.DirectionalLight(0xffffff, 0.9);
+    dl.position.set(3, 5, 4);
+    scene.add(dl);
+
+    // ==========================================
+    // MODELLO CINEMATICO DEL BRACCIO
+    // ==========================================
+    // Lunghezze anatomiche reali medie (in metri)
+    const L_UPPERARM = 0.30; // Spalla -> Gomito (30 cm)
+    const L_FOREARM  = 0.25; // Gomito -> Mano (25 cm)
+
+    // Spalla fissa (Origine 0, 0, 0)
+    const shoulderGeo = new THREE.SphereGeometry(0.045, 24, 24);
+    const shoulderMat = new THREE.MeshStandardMaterial({ color: 0x3b82f6, metalness: 0.5 });
+    const shoulderMesh = new THREE.Mesh(shoulderGeo, shoulderMat);
+    shoulderMesh.position.set(0, 0.2, 0);
+    scene.add(shoulderMesh);
+
+    // Segmento Braccio (Omero)
+    const boneMat = new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.4 });
+    const upperArmMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, L_UPPERARM, 16), boneMat);
+    scene.add(upperArmMesh);
+
+    // Articolazione Gomito
+    const elbowGeo = new THREE.SphereGeometry(0.035, 24, 24);
+    const elbowMat = new THREE.MeshStandardMaterial({ color: 0x06b6d4 });
+    const elbowMesh = new THREE.Mesh(elbowGeo, elbowMat);
+    scene.add(elbowMesh);
+
+    // Segmento Avambraccio
+    const foreArmMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, L_FOREARM, 16), boneMat);
+    scene.add(foreArmMesh);
+
+    // Oggetto Mano / Smartphone
+    const phoneGroup = new THREE.Group();
+    const phoneBody = new THREE.Mesh(
+      new THREE.BoxGeometry(0.08, 0.16, 0.01),
+      new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.8, roughness: 0.2 })
+    );
+    phoneGroup.add(phoneBody);
+
+    const screenMesh = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.075, 0.15),
+      new THREE.MeshStandardMaterial({ color: 0x10b981, emissive: 0x059669, emissiveIntensity: 0.5 })
+    );
+    screenMesh.position.z = 0.006;
+    phoneGroup.add(screenMesh);
+
+    phoneGroup.add(new THREE.AxesHelper(0.12));
+    scene.add(phoneGroup);
+
+    // Scia della mano
+    const MAX_POINTS = 350;
+    const trailPositions = new Float32Array(MAX_POINTS * 3);
+    const trailGeo = new THREE.BufferGeometry();
+    trailGeo.setAttribute('position', new THREE.BufferAttribute(trailPositions, 3));
+    const trailLine = new THREE.Line(trailGeo, new THREE.LineBasicMaterial({ color: 0x34d399, transparent: true, opacity: 0.8 }));
+    scene.add(trailLine);
+    let trailIndex = 0;
+
+    function addTrailPoint(pos) {
+      if (trailIndex < MAX_POINTS) {
+        trailPositions[trailIndex * 3]     = pos.x;
+        trailPositions[trailIndex * 3 + 1] = pos.y;
+        trailPositions[trailIndex * 3 + 2] = pos.z;
+        trailIndex++;
+      } else {
+        for (let i = 0; i < (MAX_POINTS - 1) * 3; i++) {
+          trailPositions[i] = trailPositions[i + 3];
+        }
+        trailPositions[(MAX_POINTS - 1) * 3]     = pos.x;
+        trailPositions[(MAX_POINTS - 1) * 3 + 1] = pos.y;
+        trailPositions[(MAX_POINTS - 1) * 3 + 2] = pos.z;
+      }
+      trailGeo.attributes.position.needsUpdate = true;
+      trailGeo.setDrawRange(0, trailIndex);
+    }
+
+    // Telemetria UI
+    const hzBadge = document.getElementById('hz-badge');
+    const quatVal = document.getElementById('quat-val');
+    const handPosEl = document.getElementById('hand-pos');
+
+    const targetQuat = new THREE.Quaternion();
+    const calibQuatInv = new THREE.Quaternion(); // Offset di calibrazione frontale
+    let isCalibrated = false;
+
+    // Helper per posizionare cilindri tra due punti 3D
+    function positionCylinderBetween(cylinder, p1, p2) {
+      const dir = new THREE.Vector3().subVectors(p2, p1);
+      const len = dir.length();
+      cylinder.position.copy(p1).addScaledVector(dir, 0.5);
+      cylinder.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.clone().normalize());
+    }
+
+    const evtSource = new EventSource('/events');
+
+    evtSource.onmessage = (e) => {
+      try {
+        const msg = JSON.parse(e.data);
+        if (msg.type === 'update') {
+          if (msg.hz > 0) {
+            hzBadge.innerText = `${msg.hz} Hz (Online)`;
+            hzBadge.style.color = '#4ade80';
+          }
+
+          if (msg.quat) {
+            quatVal.innerText = `X:${msg.quat.x.toFixed(2)} Y:${msg.quat.y.toFixed(2)} Z:${msg.quat.z.toFixed(2)} W:${msg.quat.w.toFixed(2)}`;
+
+            // Quaternione iOS -> Three.js
+            const rawQ = new THREE.Quaternion(
+              -msg.quat.x,
+               msg.quat.z,
+               msg.quat.y,
+               msg.quat.w
+            );
+
+            if (!isCalibrated) {
+              calibQuatInv.copy(rawQ).invert();
+              isCalibrated = true;
+            }
+
+            // Quaternione relativo calibrato
+            targetQuat.copy(calibQuatInv).multiply(rawQ);
+          }
+        }
+      } catch (err) {}
+    };
+
+    function calibrateForward() {
+      calibQuatInv.copy(targetQuat).invert();
+      trailIndex = 0;
+      trailGeo.setDrawRange(0, 0);
+    }
+
+    document.getElementById('btn-calibrate').addEventListener('click', calibrateForward);
+    window.addEventListener('keydown', (e) => {
+      if (e.code === 'Space') {
+        e.preventDefault();
+        calibrateForward();
+      }
+    });
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    const shoulderPos = shoulderMesh.position;
+    const elbowPos = new THREE.Vector3();
+    const handPos  = new THREE.Vector3();
+
+    function animate() {
+      requestAnimationFrame(animate);
+
+      // 1. Orientamento mano/telefono
+      phoneGroup.quaternion.slerp(targetQuat, 0.25);
+
+      // 2. CALCOLO CINEMATICA DIRETTA (Forward Kinematics)
+      // Vettore naturale di puntamento del braccio dal quaternione
+      // Direzione frontale della mano nello spazio 3D
+      const armDir = new THREE.Vector3(0, 0, -1).applyQuaternion(phoneGroup.quaternion);
+
+      // Gomito piegato naturalmente lungo la direzione del braccio
+      elbowPos.copy(shoulderPos).addScaledVector(armDir, L_UPPERARM);
+      elbowMesh.position.copy(elbowPos);
+
+      // Mano all'estremità dell'avambraccio
+      handPos.copy(elbowPos).addScaledVector(armDir, L_FOREARM);
+      phoneGroup.position.copy(handPos);
+
+      // Aggiorna cilindri braccio e avambraccio
+      positionCylinderBetween(upperArmMesh, shoulderPos, elbowPos);
+      positionCylinderBetween(foreArmMesh, elbowPos, handPos);
+
+      // Aggiorna scia
+      addTrailPoint(handPos);
+
+      // Aggiorna UI
+      const relX = handPos.x - shoulderPos.x;
+      const relY = handPos.y - shoulderPos.y;
+      const relZ = handPos.z - shoulderPos.z;
+      handPosEl.innerText = `X: ${relX.toFixed(2)}m | Y: ${relY.toFixed(2)}m | Z: ${relZ.toFixed(2)}m`;
+
+      controls.update();
+      renderer.render(scene, camera);
+    }
+    animate();
+  </script>
+</body>
+</html>

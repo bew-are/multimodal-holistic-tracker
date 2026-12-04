@@ -1,0 +1,6 @@
+node_modules/
+launcher.log
+routing.json
+.DS_Store
+__pycache__/
+*.pyc

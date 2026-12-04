@@ -1,0 +1,21 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite it as below."
+title: "Multimodal Holistic Tracker (MHT)"
+abstract: "Open, browser-based framework for gestural control in augmented musical performance: kinematic, physiological and acoustic data reduced to normalised anatomical degrees of freedom and calibrated features, related through cross-modal descriptors before the musical mapping, and sent to Max/MSP."
+authors:
+  - family-names: "Mongardini"
+    given-names: "Roberto Maria"
+    affiliation: "Conservatorio di Musica \"Agostino Steffani\", Castelfranco Veneto, Italy"
+version: 0.1.0
+date-released: 2026-12-04
+license: GPL-3.0-or-later
+repository-code: "https://github.com/bew-are/multimodal-holistic-tracker"
+keywords:
+  - gesture tracking
+  - multimodal interaction
+  - augmented instruments
+  - electromyography
+  - force myography
+  - MediaPipe
+  - Web Audio
+  - Max/MSP

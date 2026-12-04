@@ -1,0 +1,553 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>MHT Analysis</title>
+<link rel="icon" type="image/png" href="logo_mth.png">
+<script src="vendor/plotly-2.27.0.min.js"></script>
+<style>
+  :root { --bg:#000; --panel:#0a0a0a; --line:#2a2a2a; --text:#e8e8e8; --dim:#8a8a8a; --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; --mono: "SF Mono", Menlo, monospace; }
+  * { box-sizing: border-box; border-radius: 0 !important; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 13px var(--font); height: 100vh; display: flex; flex-direction: column; }
+  header { display: flex; align-items: center; gap: 14px; padding: 10px 16px; border-bottom: 1px solid var(--line); }
+  header h1 { font-size: 0.95rem; letter-spacing: 2px; margin: 0; }
+  header .sub { color: var(--dim); font-size: 0.75rem; }
+  main { flex: 1; display: flex; min-height: 0; }
+  aside { width: 320px; border-right: 1px solid var(--line); padding: 14px; overflow: auto; flex-shrink: 0; }
+  section.content { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+  h2 { font-size: 0.72rem; letter-spacing: 1.5px; color: var(--dim); font-weight: 600; margin: 18px 0 8px; text-transform: uppercase; }
+  h2:first-child { margin-top: 0; }
+  button, .btn { background: #000; color: var(--text); border: 1px solid #555; padding: 6px 12px; font: 600 0.7rem var(--font); letter-spacing: 0.5px; text-transform: uppercase; cursor: pointer; }
+  button:hover:not(:disabled) { background: #fff; color: #000; border-color: #fff; }
+  button.primary { background: #fff; color: #000; border-color: #fff; }
+  button.primary:hover { background: #000; color: #fff; }
+  button:disabled { opacity: 0.35; cursor: default; }
+  input[type=text], input[type=number], select { background: #000; color: var(--text); border: 1px solid #444; padding: 5px 7px; font: 0.75rem var(--font); }
+  input[type=range] { accent-color: #fff; width: 100%; }
+  .drop { border: 1px dashed #555; padding: 18px 10px; text-align: center; color: var(--dim); font-size: 0.75rem; cursor: pointer; }
+  .drop.over { border-color: #fff; color: #fff; }
+  .sess { border: 1px solid var(--line); padding: 7px 8px; margin-bottom: 6px; font-size: 0.72rem; }
+  .sess .row { display: flex; gap: 6px; align-items: center; }
+  .sess input { flex: 1; min-width: 0; }
+  .sess .meta { color: var(--dim); margin-top: 4px; font-family: var(--mono); font-size: 0.66rem; word-break: break-all; }
+  .x { cursor: pointer; color: var(--dim); padding: 0 4px; }
+  .x:hover { color: #fff; }
+  label.set { display: block; font-size: 0.72rem; color: #ccc; margin: 10px 0 4px; }
+  .hint { color: var(--dim); font-size: 0.68rem; line-height: 1.45; }
+  .tabs { display: flex; border-bottom: 1px solid var(--line); }
+  .tabs button { border: none; border-right: 1px solid var(--line); padding: 10px 16px; color: var(--dim); }
+  .tabs button.on { background: #fff; color: #000; }
+  .pane { flex: 1; overflow: auto; padding: 16px; display: none; }
+  .pane.on { display: block; }
+  .toolbar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 12px; }
+  table { border-collapse: collapse; font-family: var(--mono); font-size: 0.7rem; }
+  th, td { padding: 5px 8px; border-bottom: 1px solid #1a1a1a; text-align: right; white-space: nowrap; }
+  th { color: var(--dim); font-weight: normal; position: sticky; top: 0; background: #0a0a0a; }
+  th.l, td.l { text-align: left; }
+  .tablewrap { overflow: auto; max-height: 70vh; border: 1px solid var(--line); }
+  .plot { width: 100%; height: 420px; border: 1px solid var(--line); margin-bottom: 14px; }
+  .empty { color: var(--dim); padding: 40px; text-align: center; line-height: 1.7; }
+  .legend-note { color: var(--dim); font-size: 0.68rem; margin: -6px 0 12px; line-height: 1.5; }
+  code { font-family: var(--mono); color: #fff; }
+</style>
+</head>
+<body>
+<header>
+  <img src="logo_mth.png" alt="" style="height:30px; filter: grayscale(1);">
+  <h1>MHT ANALYSIS</h1>
+  <span class="sub">Gestures and micro-gestures across subjects · load the session files exported from the tracker (SAVE DATA)</span>
+</header>
+<main>
+  <aside>
+    <h2>Sessions</h2>
+    <div class="drop" id="drop">Drop session files here<br>or click to choose (.json)</div>
+    <input type="file" id="fileInput" accept=".json,application/json" multiple style="display:none">
+    <div id="sessionList" style="margin-top:10px;"></div>
+    <div class="hint" id="sessionHint">Each file is one recording. Files with the same subject ID are averaged together.</div>
+
+    <h2>Detection settings</h2>
+    <label class="set">Hands</label>
+    <select id="handSel" style="width:100%"><option value="both">Both hands</option><option value="L">Left hand</option><option value="R">Right hand</option></select>
+    <div class="hint" style="margin-top:8px">Tasks (from the questionnaire)</div>
+    <select id="taskSel" style="width:100%"><option value="all">Whole session</option><option value="split">Each task separately</option>
+      <option value="1">Task 1 only</option><option value="2">Task 2 only</option><option value="3">Task 3 only</option><option value="4">Task 4 only</option><option value="5">Task 5 only</option><option value="6">Task 6 only</option></select>
+    <label class="set">Gesture sensitivity <span id="gkVal" style="float:right"></span></label>
+    <input type="range" id="gk" min="1" max="8" step="0.5" value="3">
+    <div class="hint">Lower = more (smaller) gestures. A gesture is a stretch where hand speed rises above the subject's own resting level by this many robust deviations.</div>
+    <label class="set">Micro-gesture sensitivity <span id="mkVal" style="float:right"></span></label>
+    <input type="range" id="mk" min="1" max="8" step="0.5" value="3">
+    <label class="set">Micro-gesture max size (% of frame) <span id="mxVal" style="float:right"></span></label>
+    <input type="range" id="mx" min="0.5" max="6" step="0.5" value="2.5">
+    <div class="hint">Micro-gestures are short (40–300 ms), small movements that happen while the hand is otherwise still (outside gestures).</div>
+    <div style="margin-top:14px; display:flex; gap:8px;">
+      <button class="primary" id="runBtn" disabled>Analyse</button>
+      <button id="clearBtn">Clear all</button>
+    </div>
+  </aside>
+
+  <section class="content">
+    <div class="tabs">
+      <button data-tab="summary" class="on">Summary</button>
+      <button data-tab="compare">Compare subjects</button>
+      <button data-tab="params">Parameters</button>
+      <button data-tab="events">Gestures timeline</button>
+      <button data-tab="help">Method</button>
+    </div>
+
+    <div class="pane on" id="pane-summary">
+      <div id="summaryEmpty" class="empty">Load two or more session files and press ANALYSE.</div>
+      <div id="summaryBody" style="display:none">
+        <div class="toolbar">
+          <button id="csvSummary">Export summary CSV</button>
+          <button id="csvGestures">Export gestures CSV</button>
+          <label class="hint" style="display:flex; gap:6px; align-items:center;"><input type="checkbox" id="perSession"> Show each session instead of subject averages</label>
+        </div>
+        <div class="legend-note">Cell shading = distance from the group mean (z-score): brighter = higher than the others, darker = lower.</div>
+        <div class="tablewrap"><table id="summaryTable"></table></div>
+      </div>
+    </div>
+
+    <div class="pane" id="pane-compare">
+      <div class="toolbar">
+        <label class="hint">Metric</label> <select id="metricSel"></select>
+      </div>
+      <div id="plotBar" class="plot"></div>
+      <div class="legend-note">Bars = subject mean; dots = individual sessions.</div>
+      <div id="plotRadar" class="plot" style="height:520px"></div>
+      <div class="legend-note">Profile: each axis is a metric expressed as z-score against the whole group (0 = group average).</div>
+    </div>
+
+    <div class="pane" id="pane-params">
+      <div class="toolbar">
+        <label class="hint">Parameter</label> <select id="paramSel"></select>
+      </div>
+      <div id="plotBox" class="plot"></div>
+      <div id="plotCurve" class="plot"></div>
+      <div class="legend-note">Lower chart: mean value over the session (time normalised to 0–100%) per subject.</div>
+      <div class="tablewrap" style="max-height:none"><table id="paramTable"></table></div>
+    </div>
+
+    <div class="pane" id="pane-events">
+      <div class="toolbar">
+        <label class="hint">Session</label> <select id="eventSess"></select>
+        <label class="hint">Hand</label> <select id="eventHand"><option value="R">Right</option><option value="L">Left</option></select>
+      </div>
+      <div id="plotTimeline" class="plot" style="height:460px"></div>
+      <div class="legend-note">Hand speed with detected gestures (light bands) and micro-gestures (ticks).</div>
+      <div id="plotHist" class="plot"></div>
+    </div>
+
+    <div class="pane" id="pane-help">
+      <div style="max-width:780px; line-height:1.7; color:#ccc;">
+        <h2>Data</h2>
+        <p>Each session file holds the frames recorded with REC (wrist position, amplitude and angular velocity for each hand, plus every parameter sent to Max: finger flexion, pronation, wrist/elbow flexion, head and spine, audio features, sensors and multimodal metrics). Signals are resampled to 50 Hz; gaps longer than 200 ms (hand not tracked) are left empty.</p>
+        <h2>Gestures</h2>
+        <p>Wrist position is smoothed (100 ms) and its speed computed in frame widths per second. The resting level is the median speed; a gesture is any stretch where speed exceeds <code>median + k · 1.4826 · MAD</code> (k = gesture sensitivity) for at least 120 ms, joining pauses shorter than 80 ms.
+        For each gesture: duration, peak speed, path length, extent (largest distance from the start point), straightness (displacement / path), movement units (number of speed peaks: fewer = more fluent) and log dimensionless jerk (LDLJ: closer to 0 = smoother).</p>
+        <h2>Micro-gestures</h2>
+        <p>Outside gestures, the position is high-pass filtered (minus its 300 ms moving average). Micro-gestures are bursts of this residual speed above the robust threshold (micro sensitivity) lasting 40–300 ms whose size stays under the chosen % of the frame.
+        Reported: micro-gestures per minute of stillness, their mean size, residual RMS (overall micro-movement), and the tremor index (share of residual power between 4 and 12 Hz).</p>
+        <h2>Comparison</h2>
+        <p>Sessions with the same subject ID are averaged. The summary shades each value by its z-score across subjects; the profile chart shows the same z-scores for a set of key metrics. All tables can be exported as CSV for statistics elsewhere.</p>
+      </div>
+    </div>
+  </section>
+</main>
+
+<script>
+'use strict';
+// ---------------------------------------------------------------- state
+const sessions = [];   // { id, file, subject, frames }
+let results = null;    // computed analysis
+
+const FS = 50;          // resampling rate (Hz)
+const GAP_MAX = 0.2;    // s: longer gaps stay empty
+
+const $ = id => document.getElementById(id);
+const fmt = (v, d = 3) => (v === null || v === undefined || !isFinite(v)) ? '–' : (Math.abs(v) >= 1000 ? v.toFixed(0) : Math.abs(v) >= 100 ? v.toFixed(1) : v.toFixed(d));
+const mean = a => { const b = a.filter(isFinite); return b.length ? b.reduce((s, x) => s + x, 0) / b.length : NaN; };
+const sd = a => { const b = a.filter(isFinite); if (b.length < 2) return NaN; const m = mean(b); return Math.sqrt(b.reduce((s, x) => s + (x - m) ** 2, 0) / (b.length - 1)); };
+const quant = (a, q) => { const b = a.filter(isFinite).sort((x, y) => x - y); if (!b.length) return NaN; const i = (b.length - 1) * q, lo = Math.floor(i); return b[lo] + (b[Math.min(lo + 1, b.length - 1)] - b[lo]) * (i - lo); };
+const median = a => quant(a, 0.5);
+const mad = a => { const m = median(a); return median(a.filter(isFinite).map(x => Math.abs(x - m))); };
+
+// ---------------------------------------------------------------- loading
+function addFiles(fileList) {
+  [...fileList].forEach(file => {
+    const r = new FileReader();
+    r.onload = () => {
+      try {
+        const j = JSON.parse(r.result);
+        const frames = Array.isArray(j) ? j : (j.frames || []);
+        if (!Array.isArray(frames) || frames.length < 10) throw new Error('not enough frames');
+        const guess = (j.subject && j.subject !== 'unknown') ? j.subject : (file.name.match(/session_([A-Za-z0-9-]+)_/) || [])[1] || file.name.replace(/\.json$/i, '');
+        sessions.push({ id: Math.random().toString(36).slice(2), file: file.name, subject: guess, frames, recordedAt: j.recordedAt || '', events: j.events || [] });
+        renderSessions();
+      } catch (e) { alert(`${file.name}: not a valid MHT session file (${e.message}).`); }
+    };
+    r.readAsText(file);
+  });
+}
+function renderSessions() {
+  $('sessionList').innerHTML = sessions.map(s => {
+    const dur = (s.frames[s.frames.length - 1].t - s.frames[0].t) / 1000;
+    const nP = Object.keys(s.frames.find(f => f.P) ? s.frames.find(f => f.P).P : {}).length;
+    const tasks = [...new Set(s.frames.map(f => f.task).filter(Boolean))].sort();
+    return `<div class="sess"><div class="row"><span class="hint">Subject</span>
+      <input type="text" value="${s.subject.replace(/"/g, '&quot;')}" data-id="${s.id}" class="subj">
+      <span class="x" data-del="${s.id}" title="Remove">✕</span></div>
+      <div class="meta">${s.file}<br>${s.frames.length} frames · ${dur.toFixed(1)} s · ${nP ? nP + ' parameters' : 'wrist data only (old format)'}${tasks.length ? '<br>tasks ' + tasks.join(', ') : ''}</div></div>`;
+  }).join('');
+  $('runBtn').disabled = sessions.length === 0;
+  document.querySelectorAll('.subj').forEach(inp => inp.oninput = () => { sessions.find(s => s.id === inp.dataset.id).subject = inp.value.trim() || 'unknown'; });
+  document.querySelectorAll('[data-del]').forEach(x => x.onclick = () => { sessions.splice(sessions.findIndex(s => s.id === x.dataset.del), 1); renderSessions(); });
+}
+const drop = $('drop');
+drop.onclick = () => $('fileInput').click();
+$('fileInput').onchange = e => { addFiles(e.target.files); e.target.value = ''; };
+drop.ondragover = e => { e.preventDefault(); drop.classList.add('over'); };
+drop.ondragleave = () => drop.classList.remove('over');
+drop.ondrop = e => { e.preventDefault(); drop.classList.remove('over'); addFiles(e.dataTransfer.files); };
+$('clearBtn').onclick = () => { sessions.length = 0; results = null; renderSessions(); showResults(); };
+['gk', 'mk', 'mx'].forEach(id => { const upd = () => $(id + 'Val').innerText = $(id).value; $(id).oninput = upd; upd(); });
+
+// ---------------------------------------------------------------- signal extraction
+function extractChannels(frames) {
+  // returns { t0, t1, channels: { name: [[t, v], ...] } }
+  const ch = {};
+  const push = (k, t, v) => { if (typeof v === 'number' && isFinite(v)) (ch[k] = ch[k] || []).push([t, v]); };
+  frames.forEach(f => {
+    const t = f.t / 1000;
+    ['L', 'R'].forEach(h => { const o = f[h]; if (o) { push(h + '.wx', t, o.x); push(h + '.wy', t, o.y); push(h + '.amp', t, o.amp); push(h + '.angvel', t, o.vel); } });
+    if (f.sensors) for (const [k, v] of Object.entries(f.sensors)) push('sensor.' + k, t, Number(v));
+    if (f.P) for (const [k, v] of Object.entries(f.P)) if (!/^L\.(x|y)$|^R\.(x|y)$/.test(k)) push(k, t, v);
+  });
+  return { t0: frames[0].t / 1000, t1: frames[frames.length - 1].t / 1000, channels: ch };
+}
+function resample(series, t0, t1) {
+  const n = Math.max(2, Math.floor((t1 - t0) * FS) + 1);
+  const out = new Float64Array(n).fill(NaN);
+  if (!series || !series.length) return out;
+  let j = 0;
+  for (let i = 0; i < n; i++) {
+    const t = t0 + i / FS;
+    while (j < series.length - 2 && series[j + 1][0] < t) j++;
+    const a = series[j], b = series[Math.min(j + 1, series.length - 1)];
+    if (t < a[0] - 1e-9 || t > b[0] + 1e-9) continue;
+    if (b[0] - a[0] > GAP_MAX) continue;
+    const w = b[0] === a[0] ? 0 : (t - a[0]) / (b[0] - a[0]);
+    out[i] = a[1] + (b[1] - a[1]) * w;
+  }
+  return out;
+}
+function movingAvg(x, win) {
+  const n = x.length, out = new Float64Array(n).fill(NaN), h = Math.floor(win / 2);
+  for (let i = 0; i < n; i++) {
+    let s = 0, c = 0;
+    for (let k = Math.max(0, i - h); k <= Math.min(n - 1, i + h); k++) if (isFinite(x[k])) { s += x[k]; c++; }
+    if (c && isFinite(x[i])) out[i] = s / c;
+  }
+  return out;
+}
+function speedOf(x, y) {
+  const n = x.length, v = new Float64Array(n).fill(NaN);
+  for (let i = 1; i < n - 1; i++) {
+    if ([x[i - 1], x[i + 1], y[i - 1], y[i + 1]].every(isFinite)) v[i] = Math.hypot(x[i + 1] - x[i - 1], y[i + 1] - y[i - 1]) * FS / 2;
+  }
+  return v;
+}
+function segments(mask, minLen, maxGap) {
+  const segs = []; let s = -1;
+  for (let i = 0; i <= mask.length; i++) {
+    const on = i < mask.length && mask[i];
+    if (on && s < 0) s = i;
+    if (!on && s >= 0) { segs.push([s, i - 1]); s = -1; }
+  }
+  const merged = [];
+  segs.forEach(g => { const last = merged[merged.length - 1]; if (last && g[0] - last[1] - 1 <= maxGap) last[1] = g[1]; else merged.push(g.slice()); });
+  return merged.filter(g => g[1] - g[0] + 1 >= minLen);
+}
+
+// ---------------------------------------------------------------- per-hand analysis
+function analyseHand(x, y, k, mk, maxExtent) {
+  const xs = movingAvg(x, 5), ys = movingAvg(y, 5);
+  const v = speedOf(xs, ys);
+  const valid = [...v].filter(isFinite);
+  const res = { tracked: valid.length / FS, gestures: [], micro: [], speed: v };
+  if (valid.length < FS * 2) return res;
+  const thr = Math.max(0.02, median(valid) + k * 1.4826 * mad(valid));
+  res.threshold = thr;
+  const gmask = [...v].map(s => isFinite(s) && s > thr);
+  const gs = segments(gmask, Math.round(0.12 * FS), Math.round(0.08 * FS));
+  gs.forEach(([a, b]) => {
+    let path = 0, peak = 0, ext = 0;
+    for (let i = a; i <= b; i++) {
+      if (isFinite(v[i])) { path += v[i] / FS; peak = Math.max(peak, v[i]); }
+      if (isFinite(xs[i]) && isFinite(xs[a])) ext = Math.max(ext, Math.hypot(xs[i] - xs[a], ys[i] - ys[a]));
+    }
+    const disp = (isFinite(xs[a]) && isFinite(xs[b])) ? Math.hypot(xs[b] - xs[a], ys[b] - ys[a]) : NaN;
+    let units = 0;
+    for (let i = a + 1; i < b; i++) if (v[i] > v[i - 1] && v[i] >= v[i + 1] && v[i] > 0.2 * peak) units++;
+    // log dimensionless jerk on the speed profile
+    const dur = (b - a + 1) / FS; let jj = 0;
+    for (let i = a + 1; i < b; i++) if ([v[i - 1], v[i], v[i + 1]].every(isFinite)) { const acc2 = (v[i + 1] - 2 * v[i] + v[i - 1]) * FS * FS; jj += acc2 * acc2 / FS; }
+    const ldlj = peak > 0 && jj > 0 ? -Math.log((dur ** 3 / (peak ** 2)) * jj) : NaN;
+    res.gestures.push({ start: a / FS, end: (b + 1) / FS, duration: dur, peakSpeed: peak, path, extent: ext, straightness: path > 0 ? disp / path : NaN, units: Math.max(1, units), ldlj });
+  });
+  // stillness = tracked samples outside gestures
+  const still = [...v].map((s, i) => isFinite(s) && !gmask[i]);
+  const stillSec = still.filter(Boolean).length / FS;
+  // high-pass residual
+  const bx = movingAvg(xs, Math.round(0.3 * FS)), by = movingAvg(ys, Math.round(0.3 * FS));
+  const hx = xs.map((q, i) => q - bx[i]), hy = ys.map((q, i) => q - by[i]);
+  const mv = speedOf(hx, hy);
+  const mvStill = [...mv].filter((s, i) => still[i] && isFinite(s));
+  const resid = [];
+  hx.forEach((q, i) => { if (still[i] && isFinite(q) && isFinite(hy[i])) resid.push(Math.hypot(q, hy[i])); });
+  res.stillSec = stillSec;
+  res.residRms = resid.length ? Math.sqrt(mean(resid.map(r => r * r))) : NaN;
+  if (mvStill.length > FS) {
+    const mthr = median(mvStill) + mk * 1.4826 * mad(mvStill);
+    const mmask = [...mv].map((s, i) => still[i] && isFinite(s) && s > mthr);
+    segments(mmask, Math.round(0.04 * FS), 1).forEach(([a, b]) => {
+      const dur = (b - a + 1) / FS; if (dur > 0.3) return;
+      let ext = 0;
+      for (let i = a; i <= b; i++) if (isFinite(xs[i])) ext = Math.max(ext, Math.hypot(xs[i] - xs[a], ys[i] - ys[a]));
+      if (ext * 100 > maxExtent) return;
+      res.micro.push({ start: a / FS, end: (b + 1) / FS, duration: dur, size: ext });
+    });
+  }
+  res.tremor = tremorIndex(hx, hy, still);
+  return res;
+}
+// share of residual power in 4–12 Hz over 2.56 s windows during stillness
+function tremorIndex(hx, hy, still) {
+  const N = 128; let band = 0, total = 0;
+  for (let s = 0; s + N <= hx.length; s += N / 2) {
+    let ok = true; for (let i = s; i < s + N; i++) if (!still[i] || !isFinite(hx[i]) || !isFinite(hy[i])) { ok = false; break; }
+    if (!ok) continue;
+    for (const sig of [hx, hy]) {
+      const m = mean(sig.slice(s, s + N));
+      for (let k = 1; k < N / 2; k++) {
+        let re = 0, im = 0;
+        for (let n = 0; n < N; n++) { const w = 0.5 - 0.5 * Math.cos(2 * Math.PI * n / (N - 1)); const a = (sig[s + n] - m) * w; re += a * Math.cos(2 * Math.PI * k * n / N); im -= a * Math.sin(2 * Math.PI * k * n / N); }
+        const p = re * re + im * im, f = k * FS / N;
+        total += p; if (f >= 4 && f <= 12) band += p;
+      }
+    }
+  }
+  return total > 0 ? band / total : NaN;
+}
+
+// ---------------------------------------------------------------- session + subject metrics
+const METRICS = [
+  ['gestRate', 'Gestures / min'], ['gestDur', 'Gesture duration (s)'], ['gestPeak', 'Peak speed (frame/s)'], ['gestPath', 'Path length (frame)'],
+  ['gestExtent', 'Gesture extent (frame)'], ['gestStraight', 'Straightness'], ['gestUnits', 'Movement units'], ['gestLdlj', 'Smoothness (LDLJ)'],
+  ['microRate', 'Micro-gestures / min still'], ['microSize', 'Micro size (% frame)'], ['residRms', 'Micro-movement RMS (% frame)'], ['tremor', 'Tremor index (4–12 Hz)'],
+  ['stillPct', 'Stillness (%)'], ['symmetry', 'L/R symmetry (0–1)']
+];
+const RADAR_KEYS = ['gestRate', 'gestDur', 'gestPeak', 'gestExtent', 'gestUnits', 'microRate', 'residRms', 'tremor', 'stillPct'];
+
+function analyseSession(s, opts) {
+  const ex = extractChannels(s.frames);
+  const grid = {};
+  for (const [k, ser] of Object.entries(ex.channels)) grid[k] = resample(ser, ex.t0, ex.t1);
+  const hands = {};
+  ['L', 'R'].forEach(h => { if (grid[h + '.wx']) hands[h] = analyseHand(grid[h + '.wx'], grid[h + '.wy'], opts.k, opts.mk, opts.mx); });
+  const use = opts.hand === 'both' ? Object.keys(hands) : Object.keys(hands).filter(h => h === opts.hand);
+  const G = use.flatMap(h => hands[h].gestures), M = use.flatMap(h => hands[h].micro);
+  const tracked = use.reduce((a, h) => a + hands[h].tracked, 0), still = use.reduce((a, h) => a + (hands[h].stillSec || 0), 0);
+  const m = {
+    gestRate: tracked ? G.length / (tracked / 60) : NaN,
+    gestDur: mean(G.map(g => g.duration)), gestPeak: mean(G.map(g => g.peakSpeed)), gestPath: mean(G.map(g => g.path)),
+    gestExtent: mean(G.map(g => g.extent)), gestStraight: mean(G.map(g => g.straightness)), gestUnits: mean(G.map(g => g.units)), gestLdlj: mean(G.map(g => g.ldlj)),
+    microRate: still ? M.length / (still / 60) : NaN, microSize: mean(M.map(x => x.size * 100)),
+    residRms: mean(use.map(h => hands[h].residRms * 100)), tremor: mean(use.map(h => hands[h].tremor)),
+    stillPct: tracked ? 100 * still / tracked : NaN,
+    symmetry: (hands.L && hands.R && hands.L.tracked && hands.R.tracked) ? (() => {
+      const a = hands.L.gestures.length / hands.L.tracked, b = hands.R.gestures.length / hands.R.tracked;
+      return Math.max(a, b) > 0 ? Math.min(a, b) / Math.max(a, b) : NaN; })() : NaN
+  };
+  const params = {};
+  for (const [k, arr] of Object.entries(grid)) {
+    if (/\.(wx|wy)$/.test(k)) continue;
+    const vals = [...arr].filter(isFinite);
+    if (vals.length < 5) continue;
+    // time-normalised curve (50 bins)
+    const bins = 50, curve = [];
+    for (let b = 0; b < bins; b++) { const a0 = Math.floor(arr.length * b / bins), a1 = Math.floor(arr.length * (b + 1) / bins); curve.push(mean([...arr.slice(a0, Math.max(a1, a0 + 1))])); }
+    params[k] = { mean: mean(vals), sd: sd(vals), p5: quant(vals, 0.05), p95: quant(vals, 0.95), sample: vals.filter((_, i) => i % Math.max(1, Math.floor(vals.length / 400)) === 0), curve };
+  }
+  return { session: s, duration: ex.t1 - ex.t0, hands, metrics: m, params, gestures: G, micro: M };
+}
+
+function runAnalysis() {
+  const opts = { k: +$('gk').value, mk: +$('mk').value, mx: +$('mx').value, hand: $('handSel').value };
+  // Task choice: whole session, one block per task (subject "S01 · T2"), or one task only
+  const mode = $('taskSel').value;
+  const part = (s, n) => ({ ...s, task: n, frames: s.frames.filter(f => f.task === n) });
+  let units = sessions;
+  if (mode === 'split') units = sessions.flatMap(s => [...new Set(s.frames.map(f => f.task).filter(Boolean))].sort().map(n => ({ ...part(s, n), subject: `${s.subject} · T${n}` })));
+  else if (mode !== 'all') units = sessions.map(s => part(s, +mode));
+  units = units.filter(s => s.frames.length >= 10);
+  if (!units.length) { alert(mode === 'all' ? 'No data.' : 'No frames with task markers: record while the questionnaire (TEST) is running in the same browser.'); return; }
+  const per = units.map(s => analyseSession(s, opts));
+  const subjects = [...new Set(units.map(s => s.subject))];
+  const bySubject = subjects.map(sub => {
+    const list = per.filter(p => p.session.subject === sub);
+    const metrics = {}; METRICS.forEach(([k]) => metrics[k] = mean(list.map(p => p.metrics[k])));
+    return { subject: sub, list, metrics };
+  });
+  const allParams = [...new Set(per.flatMap(p => Object.keys(p.params)))].sort(paramOrder);
+  results = { opts, per, bySubject, allParams };
+  showResults();
+}
+function paramOrder(a, b) {
+  const rank = k => k.startsWith('L.') || k.startsWith('R.') ? 0 : /^(head|spine)/.test(k) ? 1 : k.startsWith('mm.') ? 2 : k.startsWith('audio.') ? 3 : k.startsWith('sensor.') ? 4 : 5;
+  return rank(a) - rank(b) || a.localeCompare(b);
+}
+$('runBtn').onclick = runAnalysis;
+
+// ---------------------------------------------------------------- rendering
+const GRAYS = ['#ffffff', '#b0b0b0', '#7a7a7a', '#d8d8d8', '#5a5a5a', '#999999', '#e8e8e8', '#6a6a6a'];
+const DASH = ['solid', 'dash', 'dot', 'dashdot', 'longdash', 'longdashdot'];
+const SYM = ['circle', 'square', 'diamond', 'triangle-up', 'x', 'cross', 'star', 'hexagon'];
+const layoutBase = (title, extra = {}) => Object.assign({
+  title: { text: title, font: { size: 12, color: '#ddd' }, x: 0.01 },
+  paper_bgcolor: '#000', plot_bgcolor: '#000', font: { color: '#aaa', family: '-apple-system, sans-serif', size: 11 },
+  margin: { l: 60, r: 20, t: 36, b: 50 },
+  xaxis: { gridcolor: '#1a1a1a', zerolinecolor: '#333', linecolor: '#333' },
+  yaxis: { gridcolor: '#1a1a1a', zerolinecolor: '#333', linecolor: '#333' },
+  legend: { bgcolor: 'rgba(0,0,0,0)', font: { size: 10 } }
+}, extra);
+const plotCfg = { displaylogo: false, responsive: true, toImageButtonOptions: { format: 'png', scale: 2 } };
+
+function showResults() {
+  const has = !!results && results.per.length > 0;
+  $('summaryEmpty').style.display = has ? 'none' : 'block';
+  $('summaryBody').style.display = has ? 'block' : 'none';
+  if (!has) { ['plotBar', 'plotRadar', 'plotBox', 'plotCurve', 'plotTimeline', 'plotHist'].forEach(id => { try { Plotly.purge(id); } catch (_) {} }); return; }
+  renderSummary();
+  $('metricSel').innerHTML = METRICS.map(([k, l]) => `<option value="${k}">${l}</option>`).join('');
+  $('paramSel').innerHTML = results.allParams.map(k => `<option value="${k}">${paramLabel(k)}</option>`).join('');
+  $('eventSess').innerHTML = results.per.map((p, i) => `<option value="${i}">${p.session.subject} · ${p.session.file}</option>`).join('');
+  renderCompare(); renderParams(); renderEvents();
+}
+function paramLabel(k) {
+  const names = { amp: 'amplitude', angvel: 'angular velocity (°/s)', fingers: 'finger flexion', pron: 'pronation', wflex: 'wrist flexion', sabd: 'shoulder abduction', eflex: 'elbow flexion', knee: 'knee flexion' };
+  const m = k.match(/^(L|R)\.(.+)$/);
+  if (m) return (m[1] === 'L' ? 'Left ' : 'Right ') + (names[m[2]] || m[2]);
+  return k;
+}
+
+function renderSummary() {
+  const per = $('perSession').checked;
+  const rows = per ? results.per.map(p => ({ label: p.session.subject, sub: p.session.file, metrics: p.metrics, n: 1, dur: p.duration }))
+                   : results.bySubject.map(b => ({ label: b.subject, sub: `${b.list.length} session(s)`, metrics: b.metrics, n: b.list.length, dur: b.list.reduce((a, p) => a + p.duration, 0) }));
+  const stats = {}; METRICS.forEach(([k]) => { const v = rows.map(r => r.metrics[k]); stats[k] = { m: mean(v), s: sd(v) }; });
+  const shade = (k, v) => {
+    if (!isFinite(v) || !isFinite(stats[k].s) || stats[k].s === 0) return '';
+    const z = Math.max(-2, Math.min(2, (v - stats[k].m) / stats[k].s));
+    const g = Math.round(40 + (z + 2) / 4 * 140);
+    return `background: rgb(${g},${g},${g}); color: ${g > 120 ? '#000' : '#fff'};`;
+  };
+  $('summaryTable').innerHTML = `<thead><tr><th class="l">Subject</th><th class="l">Sessions</th><th>Duration (s)</th>${METRICS.map(([, l]) => `<th>${l}</th>`).join('')}</tr></thead>
+    <tbody>${rows.map(r => `<tr><td class="l" style="color:#fff">${r.label}</td><td class="l" style="color:#888">${r.sub}</td><td>${fmt(r.dur, 1)}</td>
+      ${METRICS.map(([k]) => `<td style="${shade(k, r.metrics[k])}">${fmt(r.metrics[k])}</td>`).join('')}</tr>`).join('')}
+    <tr><td class="l" style="color:#888">Group mean</td><td></td><td></td>${METRICS.map(([k]) => `<td style="color:#888">${fmt(stats[k].m)}</td>`).join('')}</tr>
+    <tr><td class="l" style="color:#888">Group SD</td><td></td><td></td>${METRICS.map(([k]) => `<td style="color:#888">${fmt(stats[k].s)}</td>`).join('')}</tr></tbody>`;
+}
+$('perSession').onchange = () => results && renderSummary();
+
+function renderCompare() {
+  const k = $('metricSel').value || METRICS[0][0];
+  const label = (METRICS.find(m => m[0] === k) || [k, k])[1];
+  const subs = results.bySubject;
+  const traces = [{ type: 'bar', x: subs.map(s => s.subject), y: subs.map(s => s.metrics[k]), marker: { color: '#ddd' },
+    error_y: { type: 'data', array: subs.map(s => sd(s.list.map(p => p.metrics[k])) || 0), color: '#777', visible: true }, name: 'mean' },
+    { type: 'scatter', mode: 'markers', x: subs.flatMap(s => s.list.map(() => s.subject)), y: subs.flatMap(s => s.list.map(p => p.metrics[k])),
+      marker: { color: '#000', line: { color: '#fff', width: 1 }, size: 8 }, name: 'sessions' }];
+  Plotly.react('plotBar', traces, layoutBase(label, { showlegend: false }), plotCfg);
+  // radar of z-scores
+  const st = {}; RADAR_KEYS.forEach(m => { const v = subs.map(s => s.metrics[m]); st[m] = { m: mean(v), s: sd(v) }; });
+  const theta = RADAR_KEYS.map(m => METRICS.find(x => x[0] === m)[1]);
+  const rtr = subs.map((s, i) => ({ type: 'scatterpolar', fill: 'none', name: s.subject,
+    r: RADAR_KEYS.map(m => (isFinite(s.metrics[m]) && st[m].s > 0) ? (s.metrics[m] - st[m].m) / st[m].s : 0).concat([0]).slice(0, RADAR_KEYS.length),
+    theta, line: { color: GRAYS[i % GRAYS.length], dash: DASH[i % DASH.length], width: 2 }, marker: { symbol: SYM[i % SYM.length] } }));
+  rtr.forEach(t => { t.r = t.r.concat([t.r[0]]); t.theta = t.theta.concat([t.theta[0]]); });
+  Plotly.react('plotRadar', rtr, layoutBase('Subject profiles (z-scores)', { polar: { bgcolor: '#000', radialaxis: { range: [-2.5, 2.5], gridcolor: '#222', linecolor: '#333', tickfont: { size: 9 } }, angularaxis: { gridcolor: '#222', linecolor: '#333', tickfont: { size: 10 } } } }), plotCfg);
+}
+$('metricSel').onchange = renderCompare;
+
+function renderParams() {
+  const k = $('paramSel').value || results.allParams[0];
+  if (!k) { ['plotBox', 'plotCurve'].forEach(id => Plotly.purge(id)); $('paramTable').innerHTML = ''; return; }
+  const subs = results.bySubject;
+  const box = subs.map((s, i) => ({ type: 'box', name: s.subject, y: s.list.flatMap(p => p.params[k] ? p.params[k].sample : []),
+    marker: { color: GRAYS[i % GRAYS.length], size: 2 }, line: { color: GRAYS[i % GRAYS.length], width: 1 }, fillcolor: 'rgba(255,255,255,0.06)', boxpoints: false }));
+  Plotly.react('plotBox', box, layoutBase(paramLabel(k) + ' — distribution per subject', { showlegend: false }), plotCfg);
+  const xs = Array.from({ length: 50 }, (_, i) => i * 2 + 1);
+  const cur = subs.map((s, i) => {
+    const curves = s.list.map(p => p.params[k] ? p.params[k].curve : null).filter(Boolean);
+    return { type: 'scatter', mode: 'lines', name: s.subject, x: xs, y: xs.map((_, j) => mean(curves.map(c => c[j]))), line: { color: GRAYS[i % GRAYS.length], dash: DASH[i % DASH.length], width: 2 } };
+  });
+  Plotly.react('plotCurve', cur, layoutBase(paramLabel(k) + ' — over the session', { xaxis: { title: '% of session', gridcolor: '#1a1a1a', linecolor: '#333' } }), plotCfg);
+  $('paramTable').innerHTML = `<thead><tr><th class="l">Subject</th><th>Mean</th><th>SD</th><th>Range (p5–p95)</th></tr></thead><tbody>${subs.map(s => {
+    const ps = s.list.map(p => p.params[k]).filter(Boolean);
+    return `<tr><td class="l" style="color:#fff">${s.subject}</td><td>${fmt(mean(ps.map(p => p.mean)))}</td><td>${fmt(mean(ps.map(p => p.sd)))}</td><td>${fmt(mean(ps.map(p => p.p95 - p.p5)))}</td></tr>`; }).join('')}</tbody>`;
+}
+$('paramSel').onchange = renderParams;
+
+function renderEvents() {
+  const p = results.per[+$('eventSess').value || 0];
+  const h = $('eventHand').value;
+  const hand = p && p.hands[h];
+  if (!hand) { Plotly.react('plotTimeline', [], layoutBase('No data for this hand in this session'), plotCfg); }
+  else {
+    const t = Array.from(hand.speed, (_, i) => i / FS);
+    const shapes = hand.gestures.map(g => ({ type: 'rect', xref: 'x', yref: 'paper', x0: g.start, x1: g.end, y0: 0, y1: 1, fillcolor: 'rgba(255,255,255,0.12)', line: { width: 0 } }));
+    const ymax = quant([...hand.speed], 0.995) || 1;
+    const traces = [{ type: 'scatter', mode: 'lines', x: t, y: [...hand.speed], line: { color: '#fff', width: 1 }, name: 'speed' },
+      { type: 'scatter', mode: 'markers', x: hand.micro.map(m => (m.start + m.end) / 2), y: hand.micro.map(() => ymax * 1.05), marker: { symbol: 'line-ns-open', size: 10, color: '#aaa' }, name: 'micro-gestures' }];
+    if (hand.threshold) traces.push({ type: 'scatter', mode: 'lines', x: [0, t[t.length - 1]], y: [hand.threshold, hand.threshold], line: { color: '#777', dash: 'dot', width: 1 }, name: 'gesture threshold' });
+    Plotly.react('plotTimeline', traces, layoutBase(`${p.session.subject} · ${h === 'R' ? 'right' : 'left'} hand · ${hand.gestures.length} gestures · ${hand.micro.length} micro-gestures`,
+      { shapes, xaxis: { title: 'time (s)', gridcolor: '#1a1a1a', linecolor: '#333' }, yaxis: { title: 'speed (frame/s)', range: [0, ymax * 1.12], gridcolor: '#1a1a1a' } }), plotCfg);
+  }
+  const subs = results.bySubject;
+  const hist = subs.map((s, i) => ({ type: 'histogram', name: s.subject, x: s.list.flatMap(q => q.gestures.map(g => g.duration)), opacity: 0.6, xbins: { size: 0.1 }, marker: { color: GRAYS[i % GRAYS.length] } }));
+  Plotly.react('plotHist', hist, layoutBase('Gesture duration distribution (s)', { barmode: 'overlay' }), plotCfg);
+}
+$('eventSess').onchange = renderEvents; $('eventHand').onchange = renderEvents;
+
+// ---------------------------------------------------------------- CSV
+function download(name, text) { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type: 'text/csv' })); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); }
+const csvCell = v => typeof v === 'number' ? (isFinite(v) ? v.toFixed(5) : '') : `"${String(v).replace(/"/g, '""')}"`;
+$('csvSummary').onclick = () => {
+  const head = ['subject', 'file', 'task', 'duration_s', ...METRICS.map(m => m[0]), ...results.allParams.map(k => k + '_mean')];
+  const lines = results.per.map(p => [p.session.subject, p.session.file, p.session.task || 'all', p.duration, ...METRICS.map(([k]) => p.metrics[k]), ...results.allParams.map(k => p.params[k] ? p.params[k].mean : NaN)].map(csvCell).join(','));
+  download('mht_summary.csv', head.join(',') + '\n' + lines.join('\n'));
+};
+$('csvGestures').onclick = () => {
+  const head = 'subject,file,hand,type,start_s,end_s,duration_s,peak_speed,path,extent,straightness,movement_units,ldlj,size';
+  const lines = [];
+  results.per.forEach(p => Object.entries(p.hands).forEach(([h, d]) => {
+    d.gestures.forEach(g => lines.push([p.session.subject, p.session.file, h, 'gesture', g.start, g.end, g.duration, g.peakSpeed, g.path, g.extent, g.straightness, g.units, g.ldlj, NaN].map(csvCell).join(',')));
+    d.micro.forEach(m => lines.push([p.session.subject, p.session.file, h, 'micro', m.start, m.end, m.duration, NaN, NaN, NaN, NaN, NaN, NaN, m.size].map(csvCell).join(',')));
+  }));
+  download('mht_gestures.csv', head + '\n' + lines.join('\n'));
+};
+
+// ---------------------------------------------------------------- tabs
+document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => {
+  document.querySelectorAll('.tabs button').forEach(x => x.classList.toggle('on', x === b));
+  document.querySelectorAll('.pane').forEach(p => p.classList.toggle('on', p.id === 'pane-' + b.dataset.tab));
+  window.dispatchEvent(new Event('resize'));
+});
+if (typeof Plotly === 'undefined') {
+  document.body.insertAdjacentHTML('afterbegin', '<div style="background:#fff;color:#000;padding:8px 16px;font-weight:bold">Plotly not found in vendor/: charts are disabled (tables still work).</div>');
+  window.Plotly = { react() {}, purge() {} };
+}
+</script>
+</body>
+</html>
