@@ -599,6 +599,20 @@ function dispatchData(type, payload) {
         list(payload.blobs).filter(b => b.length >= 9).forEach(b => emit(`lidar blob ${id(b[0])}`, 'Lidar', ...b.slice(1, 9).map(f)));
         if (payload.count !== undefined) emitEvent('lidar count', 'Lidar', id(payload.count));
     }
+    else if (type === 'gesture') {
+        // trained gestures (GESTURES panel): gesture NAME NUMBER PROBABILITY (none 0 0) · gesture progress · gesture speed · gesture prob NAME P
+        const nm = (v) => String(v || 'none').replace(/\s+/g, '_').slice(0, 40);
+        emit('gesture', 'Gestures', nm(payload.name), parseInt(payload.index, 10) || 0, f(payload.prob));
+        if (payload.progress !== undefined) emit('gesture progress', 'Gestures', f(payload.progress));
+        if (payload.speed !== undefined) emit('gesture speed', 'Gestures', f(payload.speed));
+        if (payload.all && typeof payload.all === 'object') Object.entries(payload.all).slice(0, 32).forEach(([n, g]) => emit('gesture prob ' + nm(n), 'Gestures', f(g && g.prob)));
+    }
+    else if (type === 'gesture_net') {
+        // gesture network (GESTURES panel, NETWORK): gesture_net NAME NUMBER PROBABILITY · gesture_net prob NAME P
+        const nm = (v) => String(v || 'none').replace(/\s+/g, '_').slice(0, 40);
+        emit('gesture_net', 'Gestures', nm(payload.name), parseInt(payload.index, 10) || 0, f(payload.prob));
+        if (payload.all && typeof payload.all === 'object') Object.entries(payload.all).slice(0, 32).forEach(([n, v]) => emit('gesture_net prob ' + nm(n), 'Gestures', f(v)));
+    }
     else if (type === 'band_gesture') {
         // EMG armband gesture: name (no spaces), number (0 rest, -1 unknown, 1..n trained), confidence 0..1
         const name = String(payload.name || 'rest').replace(/\s+/g, '_').slice(0, 40);

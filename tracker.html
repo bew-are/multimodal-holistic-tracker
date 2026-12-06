@@ -1495,6 +1495,7 @@
             </div>
             <div class="icon-btn" id="btn-set-point" onclick="toggleSetPoint()" title="Minimum and maximum of the hand movements, and custom points" style="font-size:0.7rem; font-weight:bold; padding:4px 8px; line-height:1.2;">PIN</div>
             <button onclick="openRoutingModal()" id="btn-routing" style="padding: 4px 10px; font-size: 0.7rem; font-weight: bold; cursor: pointer; margin-right: 4px;" title="Show and rename every variable sent to Max">ROUTING</button>
+            <button onclick="MHTGest.toggle()" id="btn-gestures" style="padding: 4px 10px; font-size: 0.7rem; font-weight: bold; cursor: pointer; margin-right: 4px;" title="Gestures: train by example and recognise (gesture following)">GESTURES</button>
             <button onclick="MHTInstr.toggle()" id="btn-instrument" style="padding: 4px 10px; font-size: 0.7rem; font-weight: bold; cursor: pointer; margin-right: 4px;" title="Output: EXTERNAL (Max) or MHT (the sound is processed here)">OUTPUT</button>
             <button onclick="window.open('analysis.html', 'mht_analysis')" id="btn-analysis" style="padding: 4px 10px; font-size: 0.7rem; font-weight: bold; cursor: pointer; margin-right: 4px;" title="Compare gestures and micro-gestures across subjects (load session files)">ANALYSIS</button>
             <div class="status-pill toggle enabled" id="btn-pose" onclick="toggleModule('pose')">
@@ -2701,6 +2702,9 @@
 
         <script src="instrument/mht_map.js"></script>
     <script src="instrument/mht_instrument.js"></script>
+    <script src="gesture/mht_gesture.js"></script>
+    <script src="gesture/mht_gesture_net.js"></script>
+    <script src="gesture/mht_gesture_panel.js"></script>
     <script type="module">
         // MediaPipe is loaded on demand (when tracking starts), so that a loading problem
         // never blocks the rest of the app (Setup, sensors, routing...).
@@ -8184,11 +8188,30 @@
         const lastParams = {};
         // INSTRUMENT panel (instrument/mht_instrument.js): receives every parameter, also without Max.
         function rememberParams(t, p) {
-            if (!window.MHTInstr) { storeParams(t, p, null); return; }
             const fresh = {};
             storeParams(t, p, fresh);
-            if (t !== 'audio') window.MHTInstr.feed(fresh);   // sound analysis is read directly from the ADC
+            if (window.MHTGest && t !== 'gesture' && t !== 'gesture_net') MHTGest.input(fresh, performance.now());   // the gestures read what goes to Max
+            if (window.MHTInstr && t !== 'audio') window.MHTInstr.feed(fresh);   // sound analysis is read directly from the ADC
         }
+        window.showToast = showToast;
+        // GESTURES (gesture/mht_gesture_panel.js): recognition at 30 Hz; result to Max ("gesture ...") and to the OUTPUT panel
+        setInterval(() => {
+            const G = window.MHTGest; if (!G || !G.active()) return;
+            const now = performance.now();
+            if (!window._mhtReplay) {      // inputs that do not pass through sendToMax when the camera is off
+                if (externalSensors.length) G.input(Object.fromEntries(externalSensors.map(s => ['sensor.' + s.name, Number(s.value)])), now);
+                const a = window._latestAudioMetrics;
+                if (isAudioRunning && a) G.input({ 'audio.db': a.db, 'audio.centroid': a.centroid }, now);
+            }
+            const src = window._mhtReplay ? 'replay' : undefined;
+            if (G.engine.gestures.length || G.engine.recording) {
+                const st = G.engine.tick(now);
+                G.update(st);
+                if (G.on && G.engine.gestures.length) sendToMax('gesture', G.payload(st), src);
+            }
+            const ns = G.tickNet(now);
+            if (ns) sendToMax('gesture_net', G.netPayload(ns), src);
+        }, 1000 / 30);
         // Sensors reach the instrument also when the camera is off
         setInterval(() => { if (window.MHTInstr && externalSensors.length && !window._mhtReplay) window.MHTInstr.sensors(externalSensors); }, 33);
         function storeParams(t, p, fresh) {
@@ -8210,6 +8233,11 @@
             else if (t === 'sensors') put('sensor.', p);
             else if (t === 'depth') put('depth.', p);
             else if (t === 'lidar') put('lidar.', p);
+            else if (t === 'gesture') {
+                if (typeof p.speed === 'number') set('gesture.speed', p.speed);
+                for (const [n, g] of Object.entries(p.all || {})) { set('gesture.' + n, g.prob); set('gesture.' + n + ' progress', g.progress); }
+            }
+            else if (t === 'gesture_net') { for (const [n, v] of Object.entries(p.all || {})) set('gesture.net ' + n, v); }
             else if (t === 'coordinates') {
                 ['head_lat', 'head_flex', 'head_rot', 'spine_lat', 'spine_flex', 'spine_rot', 'leftEyeClosed', 'rightEyeClosed'].forEach(k => {
                     if (typeof p[k] === 'number') set(k, p[k]);
@@ -8266,7 +8294,11 @@
                 }
             }
             // sound analysis of the microphone: the OUTPUT panel reads it from frame.mic (live it reads the ADC)
-            if (f.mic && window.MHTInstr) { const a = {}; for (const k in f.mic) if (typeof f.mic[k] === 'number') a['audio.' + k] = f.mic[k]; MHTInstr.feed(a); }
+            if (f.mic) {
+                const a = {}; for (const k in f.mic) if (typeof f.mic[k] === 'number') a['audio.' + k] = f.mic[k];
+                if (window.MHTInstr) MHTInstr.feed(a);
+                if (window.MHTGest) MHTGest.input(a, performance.now());
+            }
         }
         const dur = () => replay.frames[replay.frames.length - 1].t - replay.frames[0].t;
         const clock = () => replay.playing ? replay.base + (performance.now() - replay.t0) * replay.speed : replay.base;

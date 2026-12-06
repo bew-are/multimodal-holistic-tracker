@@ -163,8 +163,9 @@
     }
 
     // which parameters are offered, and under which heading ('' = not offered)
-    const GROUPS = ['CINEMATIC · BODY', 'CINEMATIC · HAND', 'CINEMATIC · FACE', 'CINEMATIC · VELOCITY', 'CINEMATIC · IMU', 'SOUND', 'PHYSIOLOGICAL'];
+    const GROUPS = ['CINEMATIC · BODY', 'CINEMATIC · HAND', 'CINEMATIC · FACE', 'CINEMATIC · VELOCITY', 'CINEMATIC · IMU', 'SOUND', 'PHYSIOLOGICAL', 'GESTURES'];
     function groupOf(k) {
+        if (/^gesture\./.test(k)) return 'GESTURES';       // trained gestures (gesture/mht_gesture.js): probability, progress, speed
         if (/^sensor\./.test(k)) {
             if (/^sensor\.Band_/.test(k)) return k === 'sensor.Band_Onset' ? 'PHYSIOLOGICAL' : '';
             return /Band|EMG|Myo|FMG|Heart|HR$|SpO2|Pulse/i.test(k) ? 'PHYSIOLOGICAL' : 'CINEMATIC · IMU';
@@ -178,12 +179,13 @@
     }
     const NICE = { 'horizontal position': 'position · horizontal (PIN)', 'vertical position': 'position · vertical (PIN)', 'fingers': 'fingers extension', 'pron': 'forearm pronation', 'pinch': 'pinch', 'head_lat': 'head lateral bend', 'head_flex': 'head flexion', 'head_rot': 'head rotation', 'spine_lat': 'spine lateral bend', 'spine_flex': 'spine flexion', 'spine_rot': 'spine rotation',
         'db': 'level (dB)', 'rms': 'level (RMS)', 'centroid': 'spectral centroid' };
-    const labelOf = k => { const n = k.replace(/^(sensor|audio|face|[LR])\./, '').replace(/^vel\./, 'speed · ').replace(/^(speed · )([LR])\./, '$1$2 '); return NICE[n] || n.replace(/(head|spine)_(lat|flex|rot)/, m => NICE[m]).replace(/(speed · [LR] )(pron|fingers)$/, (m, a, b) => a + NICE[b]).replace(/_/g, ' '); };
+    const labelOf = k => { if (/^gesture\./.test(k)) return k.slice(8).replace(/_/g, ' ').replace(/^speed$/, 'speed (1 = as trained)'); const n = k.replace(/^(sensor|audio|face|[LR])\./, '').replace(/^vel\./, 'speed · ').replace(/^(speed · )([LR])\./, '$1$2 '); return NICE[n] || n.replace(/(head|spine)_(lat|flex|rot)/, m => NICE[m]).replace(/(speed · [LR] )(pron|fingers)$/, (m, a, b) => a + NICE[b]).replace(/_/g, ' '); };
     // order inside a list: left hand, right hand, then the rest; for each hand the position comes first
     const rank = k => (/^L\./.test(k) ? 0 : /^R\./.test(k) ? 2 : 4) + (/^[LR]\.(horizontal|vertical) position$/.test(k) ? 0 : 1);
     const order = (a, b) => rank(a) - rank(b) || labelOf(a).localeCompare(labelOf(b), 'en', { numeric: true });
     // gestures with a known scale; all the others learn their range from what arrives
     function knownRange(k) {
+        if (k === 'gesture.speed') return [0, 2]; if (/^gesture\./.test(k)) return [0, 1];
         if (/^([LR]|vel|face)\.|^(head|spine)_|^sensor\.Band (Total|Focus|Flex|Ext|Balance|CoContraction|\d+)$/.test(k)) return [0, 1];
         if (k === 'audio.db') return [-60, 0]; if (k === 'audio.pitch') return [80, 1000]; if (k === 'sensor.Band Angle') return [0, 360];
         return null;

@@ -6,7 +6,7 @@ authors:
   - family-names: "Mongardini"
     given-names: "Roberto Maria"
     affiliation: "Conservatorio di Musica \"Agostino Steffani\", Castelfranco Veneto, Italy"
-version: 0.2.0
+version: 0.3.0
 date-released: 2026-12-06
 license: GPL-3.0-or-later
 repository-code: "https://github.com/bew-are/multimodal-holistic-tracker"

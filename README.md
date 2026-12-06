@@ -21,9 +21,9 @@ Gesture tracking for live electronics is usually *additive*: cameras, inertial s
 
 ## Requirements
 
-- **Google Chrome** or another Chromium-based browser (Web Bluetooth and Web Serial are Chromium-only). MHT is developed and tested on macOS; the launcher `start_mht.command` and the Max package are macOS-oriented, while the browser part should also run on Windows and Linux (not yet tested).
+- **Google Chrome** or another Chromium-based browser (Web Bluetooth and Web Serial are Chromium-only). MHT is developed and tested on macOS; the launcher `start_mht.command` is macOS-oriented, while the browser part should also run on Windows and Linux (not yet tested).
 - **Node.js 18+** (for the local bridge that serves the tracker and talks to Max)
-- Optional: **Max 8/9** (Node for Max is included in Max) to receive the data; **Python 3** with `depthai` for Luxonis OAK cameras; `ffmpeg` to add Max audio to recorded videos
+- Optional: **Python 3** with `numpy` to train the gesture network; **Max 8/9** (Node for Max is included in Max) to receive the data; **Python 3** with `depthai` for Luxonis OAK cameras; `ffmpeg` to add Max audio to recorded videos
 
 All browser libraries, the MediaPipe engine and its models are included in `vendor/`: the tracker works offline.
 
@@ -44,6 +44,7 @@ npm install
 3. The meters show the normalised degrees of freedom of both hands and arms; **SHOW DATA** lists every value, including the cross-modal descriptors enabled in Setup.
 4. **REC** records a session; **SAVE DATA** exports it as `mht_session_<subject>_<date>.json` (all raw and derived streams, frame by frame). **ANALYSIS** (`analysis.html`) compares gestures across session files.
 5. **REPLAY** plays a session file back with its own timing: Max and the OUTPUT panel receive the recorded values as if they were live, so a patch or a mapping can be tried without a performer. The bar at the bottom has play/pause (space), stop, seek, speed and loop; live inputs are muted until you stop the replay.
+6. **GESTURES** opens the gesture recogniser (see *Gesture recognition* below).
 
 The Setup window explains how to connect each device (**HOW TO CONNECT**). The **ROUTING** panel lists every message sent to Max and lets you rename or mute it.
 
@@ -68,12 +69,42 @@ Connect the left outlet of `[node.script mht_bridge_max.js]` to `[route metrics 
 
 The **OUTPUT** panel contains a small audio engine (convolution, knuckle-hit trigger, pitch, granulation, FM, filter, delay, reverb) in which any tracked parameter can drive any sound parameter, without Max. It is useful to try mappings and to run the tracker on a computer without Max.
 
+## Gesture recognition
+
+The **GESTURES** panel recognises gestures locally, in two ways:
+
+- **Follower (by examples).** Press **+ADD**, name the gesture, then **REC** and perform it, **STOP** when done; repeat 3–5 times. Examples can be recorded live or while a session is replayed (the replay then runs at 1×). Choose the inputs (hands, arms, body, armband, sound) and the tolerance; a gesture named `rest` teaches what "no gesture" looks like. While you move, the panel shows the probability of each gesture and the progress inside it. **SAVE**/**LOAD** store the gesture set as JSON.
+- **Network (trained on the computer).** A small convolutional network, trained with Python 3 and numpy (no other library), from session files recorded with a score (frame by frame task labels) or from gesture sets saved by the panel:
+
+```bash
+pip install numpy
+python3 tools/train_gesture_net.py sessions S1.json S2.json --classes 2:sweep 3:lift -o model.json
+python3 tools/train_gesture_net.py gestures mht_gestures.json -o model.json
+```
+
+  Add `--muscle` to include the armband. Load `model.json` with **LOAD MODEL** in the NETWORK section of the panel; it runs in the browser (under 1 ms per inference).
+
+Max receives:
+
+```
+gesture sweep 1 0.83          (follower: name, index, probability; 0 = none)
+gesture progress 0.42
+gesture speed 1.1             (1 = as fast as the examples)
+gesture prob sweep 0.83
+gesture_net lift 2 0.71       (network)
+gesture_net prob lift 0.71
+```
+
+Both recognisers also appear as sources (GESTURES group) in the OUTPUT panel.
+
 ## Repository layout
 
 | Path | Content |
 | --- | --- |
 | `tracker.html` | the tracker (vision, sensors, audio analysis, cross-modal descriptors, recording, routing) |
 | `analysis.html` | multi-session analysis of recorded files |
+| `gesture/` | gesture follower (`mht_gesture.js`), network runtime (`mht_gesture_net.js`), panel and tests |
+| `tools/train_gesture_net.py` | training of the gesture network (Python 3 + numpy) |
 | `instrument/` | built-in audio engine (`mht_dsp.js`, AudioWorklet), mapping (`mht_map.js`), panel (`mht_instrument.js`) and its tests |
 | `mht_bridge_max.js`, `mht_modcache.js` | local HTTP bridge (port 8081, this computer only) that serves the tracker and forwards data to Max |
 | `mht_bridge.maxpat` | minimal Max patch that runs the bridge with Node for Max |
@@ -88,7 +119,7 @@ The **OUTPUT** panel contains a small audio engine (convolution, knuckle-hit tri
 npm test
 ```
 
-runs the tests of the built-in audio engine (delay, reverb, pitch, FM, granulation, convolution and knuckle-hit trigger, measured on rendered audio) and of the LiDAR contact tracker of `tracker.html` on a simulated laser. The tests need no dependencies and run on every push (GitHub Actions).
+runs the tests of the built-in audio engine (delay, reverb, pitch, FM, granulation, convolution and knuckle-hit trigger, measured on rendered audio), of the gesture follower (synthetic gestures) and network (against a Python reference), and of the LiDAR contact tracker of `tracker.html` on a simulated laser. The tests need no dependencies and run on every push (GitHub Actions).
 
 ## Citing
 
