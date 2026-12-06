@@ -43,6 +43,7 @@ npm install
 2. In the tracker press **Setup (⚙)**, choose camera, sensors and audio input, press **Confirm**, then **Play (▶)**.
 3. The meters show the normalised degrees of freedom of both hands and arms; **SHOW DATA** lists every value, including the cross-modal descriptors enabled in Setup.
 4. **REC** records a session; **SAVE DATA** exports it as `mht_session_<subject>_<date>.json` (all raw and derived streams, frame by frame). **ANALYSIS** (`analysis.html`) compares gestures across session files.
+5. **REPLAY** plays a session file back with its own timing: Max and the OUTPUT panel receive the recorded values as if they were live, so a patch or a mapping can be tried without a performer. The bar at the bottom has play/pause (space), stop, seek, speed and loop; live inputs are muted until you stop the replay.
 
 The Setup window explains how to connect each device (**HOW TO CONNECT**). The **ROUTING** panel lists every message sent to Max and lets you rename or mute it.
 

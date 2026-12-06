@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.0 — 2026-12-06
+
+- Session replay: a recorded session file (or the session just recorded) can be played back with its own timing (**REPLAY** in the header, or in the session report). Every value goes out again exactly as it was recorded: Max receives the same messages and the OUTPUT panel the same modulators, so mappings and patches can be tried without a performer. Pause, seek, speed (0.25×–2×) and loop; live inputs are muted during the replay and REC is disabled. Values that the session files do not store (landmark-based finger and body joint angles of the OUTPUT panel, LiDAR events, armband gestures) are not replayed.
+
 ## 0.1.1 — 2026-12-04
 
 - The repository now contains only the browser system. The Max package and the stand-alone tools are no longer distributed; a minimal Max patch, `mht_bridge.maxpat`, shows how to run the bridge in Max and receive the data, and the README explains the connection.

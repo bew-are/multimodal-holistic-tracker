@@ -1,6 +1,6 @@
 {
   "name": "multimodal-holistic-tracker",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "description": "Browser-based multimodal gesture tracker for augmented musical performance: anatomical degrees of freedom, muscle and audio features, cross-modal descriptors, local bridge to Max/MSP.",
   "license": "GPL-3.0-or-later",
   "author": "Roberto Maria Mongardini",

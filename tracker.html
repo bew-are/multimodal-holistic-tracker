@@ -1477,6 +1477,8 @@
             <button id="startBtn" style="padding: 4px 8px; font-size: 0.9rem;" title="Start tracking">▶</button>
             <button id="stopBtn" disabled style="padding: 4px 8px; font-size: 0.9rem;" title="Stop tracking">⏹</button>
             <button id="loadVideoBtn" style="padding: 4px 8px; font-size: 0.9rem;" title="Load video file">📁</button>
+            <button id="replayBtn" onclick="document.getElementById('replayFileInput').click()" style="padding: 4px 8px; font-size: 0.7rem; font-weight: bold;" title="Replay a recorded session: its values go to Max and to the OUTPUT panel as if they were live">REPLAY</button>
+            <input type="file" id="replayFileInput" accept=".json" style="display:none" onchange="replayFile(event)">
             <button class="adc-btn" id="adcBtn" onclick="toggleADC()" style="padding: 4px 10px; font-size: 0.7rem;" title="Turn ADC and audio analysis on / off">ADC</button>
 
             <div class="status-pill rec-btn" id="recBtn" onclick="toggleRecord()">
@@ -1981,6 +1983,21 @@
         <span>Roberto Mongardini</span>
     </footer>
 
+    <!-- SESSION REPLAY BAR -->
+    <div id="replayBar" style="display:none; position:fixed; left:50%; bottom:14px; transform:translateX(-50%); z-index:9000; background:#111; border:1px solid #444; border-radius:6px; padding:6px 10px; align-items:center; gap:8px; font-size:0.72rem; color:#ddd; box-shadow:0 4px 18px rgba(0,0,0,.6);">
+        <span style="font-weight:bold; color:#fff;">REPLAY</span>
+        <span id="replayName" style="max-width:220px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:#aaa;"></span>
+        <button id="replayPlay" onclick="replayToggle()" title="Play / pause (space)" style="padding:2px 8px;">⏸</button>
+        <button onclick="replayStop()" title="Stop the replay and go back to live input" style="padding:2px 8px;">⏹</button>
+        <input id="replaySeek" type="range" min="0" max="1000" value="0" style="width:260px;" oninput="replaySeekTo(this.value / 1000)">
+        <span id="replayTime" style="font-variant-numeric:tabular-nums; min-width:92px;">0:00 / 0:00</span>
+        <span id="replayTask" style="color:#aaa; min-width:44px;"></span>
+        <select id="replaySpeed" onchange="replaySetSpeed(+this.value)" title="Speed" style="font-size:0.7rem;">
+            <option value="0.25">0.25×</option><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option>
+        </select>
+        <label title="Start again at the end" style="display:flex; align-items:center; gap:3px; cursor:pointer;"><input type="checkbox" id="replayLoop"> loop</label>
+    </div>
+
     <!-- RESULTS MODAL -->
     <div id="resultsModal" class="modal-overlay">
         <div class="modal-content">
@@ -1996,6 +2013,7 @@
                         style="background:#4caf50;">LOAD DATA</button>
                     <input type="file" id="jsonFileInput" accept=".json" style="display:none;"
                         onchange="importSessionJSON(event)">
+                    <button class="modal-btn btn-save" onclick="replaySession(recordedData, window._lastSessionName || 'current session')" style="background:#777;" title="Send this session again to Max and to the OUTPUT panel, as if it were live">REPLAY</button>
                 </div>
             </div>
             <div class="modal-tabs">
@@ -2858,6 +2876,7 @@
 
         };
         window.toggleRecord = () => {
+            if (window._mhtReplay) return showToast('Stop the replay before recording.', true);
             if (!running) return;
             if (isRecording) return stopRecord();
             const issues = preRecordIssues();
@@ -6722,7 +6741,7 @@
                 if (res.landmarks.length > 0) {
                     setStatus('st-pose', true); const lm = res.landmarks[0];
                     currentPoseLandmarks = lm;
-                    if (window.MHTInstr) MHTInstr.pose(lm, ((inputSource.videoWidth || inputSource.width || 16) / (inputSource.videoHeight || inputSource.height || 9)) || 16 / 9);
+                    if (window.MHTInstr && !window._mhtReplay) MHTInstr.pose(lm, ((inputSource.videoWidth || inputSource.width || 16) / (inputSource.videoHeight || inputSource.height || 9)) || 16 / 9);
                     if (window.config.showPoints !== false) {
                         drawingUtils.drawConnectors(lm, PoseLandmarker.POSE_CONNECTIONS, { color: 'rgba(0,229,255,0.6)', lineWidth: 2 });
                     }
@@ -6862,7 +6881,7 @@
                             drawingUtils.drawConnectors(lm, HandLandmarker.HAND_CONNECTIONS, { color: '#FF0055', lineWidth: 2 });
                         }
 
-                        if (window.MHTInstr) MHTInstr.hand(h, lm, camAsp, currentPoseLandmarks);
+                        if (window.MHTInstr && !window._mhtReplay) MHTInstr.hand(h, lm, camAsp, currentPoseLandmarks);
                         const ov = calculateHandOpenness(lm, camAsp);
                         const rot = calculateHandRotation(lm, h, camAsp);
                         const wFlex = calculateWristFlexion(lm, h);
@@ -6999,7 +7018,7 @@
 
                     // Emotion
                     if (res.faceBlendshapes.length > 0) {
-                        if (window.MHTInstr) MHTInstr.face(res.faceBlendshapes[0].categories);
+                        if (window.MHTInstr && !window._mhtReplay) MHTInstr.face(res.faceBlendshapes[0].categories);
                         const e = calculateEmotion(res.faceBlendshapes[0].categories);
                         updateListEmotions(e.allScores);
                         const p = document.getElementById('emo-panel');
@@ -8171,7 +8190,7 @@
             if (t !== 'audio') window.MHTInstr.feed(fresh);   // sound analysis is read directly from the ADC
         }
         // Sensors reach the instrument also when the camera is off
-        setInterval(() => { if (window.MHTInstr && externalSensors.length) window.MHTInstr.sensors(externalSensors); }, 33);
+        setInterval(() => { if (window.MHTInstr && externalSensors.length && !window._mhtReplay) window.MHTInstr.sensors(externalSensors); }, 33);
         function storeParams(t, p, fresh) {
             if (!p || typeof p !== 'object') return;
             const set = (k, v) => { lastParams[k] = v; if (fresh) fresh[k] = v; };
@@ -8201,7 +8220,135 @@
         window.getRecordingSnapshot = () => ({ ...lastParams });
         window.clearRecordingSnapshot = () => { for (const k in lastParams) delete lastParams[k]; };
 
-        async function sendToMax(t, l) {
+        // =====================================================================
+        // SESSION REPLAY
+        // A recorded session (frame.P = every value that went to Max at that frame) is sent again with its own timing,
+        // through sendToMax: Max receives the same messages as during the recording, the OUTPUT panel the same
+        // modulators, the meters move. Live inputs are muted meanwhile; pressing ▶ (live tracking) ends the replay.
+        // Not in the recordings, so not replayed: landmarks (finger joint angles, body joints of the OUTPUT panel),
+        // LiDAR events, armband gestures.
+        // =====================================================================
+        const replay = { on: false, frames: null, name: '', i: -1, base: 0, t0: 0, speed: 1, playing: false, timer: null };
+        const SIDE = { L: 'left', R: 'right' };
+        const HEAD_BAR = { head_lat: 'h-lat', head_flex: 'h-flex', head_rot: 'h-rot', spine_lat: 's-lat', spine_flex: 's-flex', spine_rot: 's-rot' };
+        const HAND_BAR = { fingers: 'fing', pron: 'pron', wflex: 'wflex', eflex: 'eflex', sabd: 'sabd', y: 'y', x: 'x' };
+        // frame -> the messages sendToMax would have sent ({ type: payload })
+        function replayMessages(f) {
+            const out = {}, put = (t, k, v) => { (out[t] = out[t] || {})[k] = v; };
+            const nest = (t, k, axis, v) => { const o = out[t] = out[t] || {}; (o[k] = o[k] || {})[axis] = v; };
+            for (const [k, v] of Object.entries(f.P || {})) {
+                if (typeof v !== 'number' || !isFinite(v)) continue;
+                let m;
+                if ((m = /^([LR])\.(index|targetVector)\.([xyz])$/.exec(k))) { if (f[m[1]]) nest('hand_metrics:' + m[1], m[2], m[3], v); }
+                else if ((m = /^([LR])\.(.+)$/.exec(k))) { if (f[m[1]]) put('hand_metrics:' + m[1], m[2], v); }   // only while that hand is seen
+                else if ((m = /^mm\.targetVector\.([xyz])$/.exec(k))) nest('multimodal_dialogue', 'targetVector', m[1], v);
+                else if ((m = /^(sensor|audio|mm|depth)\.(.+)$/.exec(k))) put({ sensor: 'sensors', audio: 'audio', mm: 'multimodal_dialogue', depth: 'depth' }[m[1]], m[2], v);
+                else if (k in HEAD_BAR) put('head_spine', k, v);
+                else if ((m = /^emotion\.(.+)$/.exec(k))) (out.coordinates = out.coordinates || {}).emotion = { name: m[1], val: v };
+                else if (k === 'leftEyeClosed' || k === 'rightEyeClosed') put('coordinates', k, v);
+            }
+            // cross-modal metrics recorded in frame.X but not sent at the time (their panel was closed)
+            if (!out.multimodal_dialogue && f.X) for (const [k, v] of Object.entries(f.X)) if (typeof v === 'number' && isFinite(v)) put('multimodal_dialogue', k, v);
+            return out;
+        }
+        function replaySend(f) {
+            const msgs = replayMessages(f);
+            for (const [key, payload] of Object.entries(msgs)) {
+                if (key.startsWith('hand_metrics:')) {
+                    const s = key.slice(-1);
+                    sendToMax('hand_metrics', Object.assign({ side: SIDE[s] }, payload), 'replay');
+                    for (const k in HAND_BAR) if (typeof payload[k] === 'number') updateBar(`bar-${s.toLowerCase()}-${HAND_BAR[k]}`, `txt-${s.toLowerCase()}-${HAND_BAR[k]}`, payload[k]);
+                    // hand position inside the PIN area of the OUTPUT panel, from the recorded index fingertip
+                    if (payload.index && window.MHTInstr && MHTInstr.point) MHTInstr.point(s, payload.index.x, payload.index.y);
+                } else {
+                    sendToMax(key, payload, 'replay');
+                    if (key === 'head_spine') for (const k in HEAD_BAR) if (typeof payload[k] === 'number') updateBar('bar-' + HEAD_BAR[k], 'txt-' + HEAD_BAR[k], payload[k]);
+                }
+            }
+            // sound analysis of the microphone: the OUTPUT panel reads it from frame.mic (live it reads the ADC)
+            if (f.mic && window.MHTInstr) { const a = {}; for (const k in f.mic) if (typeof f.mic[k] === 'number') a['audio.' + k] = f.mic[k]; MHTInstr.feed(a); }
+        }
+        const dur = () => replay.frames[replay.frames.length - 1].t - replay.frames[0].t;
+        const clock = () => replay.playing ? replay.base + (performance.now() - replay.t0) * replay.speed : replay.base;
+        const mmss = ms => { const s = Math.max(0, Math.floor(ms / 1000)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
+        function frameAt(ms) {            // last frame at or before ms (binary search)
+            const fr = replay.frames, t = fr[0].t + ms; let lo = 0, hi = fr.length - 1;
+            while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (fr[mid].t <= t) lo = mid; else hi = mid - 1; }
+            return lo;
+        }
+        function replayTick() {
+            if (!replay.on) return;
+            if (running) { replayStop(); showToast('Live tracking started: replay stopped.'); return; }
+            let ms = clock();
+            if (ms >= dur()) {
+                if (document.getElementById('replayLoop').checked) { replay.base = 0; replay.t0 = performance.now(); replay.i = -1; ms = 0; }
+                else { ms = dur(); replay.base = ms; replay.playing = false; }
+            }
+            const i = frameAt(ms);
+            if (i !== replay.i) { replay.i = i; replaySend(replay.frames[i]); }
+            const f = replay.frames[replay.i];
+            document.getElementById('replaySeek').value = Math.round(1000 * ms / (dur() || 1));
+            document.getElementById('replayTime').innerText = mmss(ms) + ' / ' + mmss(dur());
+            document.getElementById('replayTask').innerText = f && f.task ? 'task ' + f.task : '';
+            document.getElementById('replayPlay').innerText = replay.playing ? '⏸' : '▶';
+        }
+        window.replaySession = (frames, name) => {
+            frames = (frames || []).filter(f => f && typeof f.t === 'number');
+            if (frames.length < 2) return showToast('No session to replay: record one or use REPLAY to load a file.', true);
+            if (!frames.some(f => f.P && Object.keys(f.P).length)) return showToast('This session has no recorded values (frame.P) and cannot be replayed.', true);
+            if (isRecording) return showToast('Stop the recording before a replay.', true);
+            if (running) stop();
+            const rm = document.getElementById('resultsModal'); if (rm) rm.style.display = 'none';
+            replay.frames = frames.slice().sort((a, b) => a.t - b.t); replay.name = name || 'session';
+            replay.on = true; replay.i = -1; replay.base = 0; replay.speed = +document.getElementById('replaySpeed').value || 1;
+            replay.t0 = performance.now(); replay.playing = true;
+            window._mhtReplay = true;
+            document.getElementById('replayName').innerText = replay.name;
+            document.getElementById('replayName').title = replay.name;
+            document.getElementById('replayBar').style.display = 'flex';
+            document.getElementById('replayBtn').classList.add('active');
+            clearInterval(replay.timer); replay.timer = setInterval(replayTick, 10);
+            replayTick();
+            showToast(`Replay: ${replay.name} (${mmss(dur())}). Live inputs are muted until ⏹.`);
+        };
+        window.replayFile = (e) => {
+            const file = e.target.files[0]; e.target.value = ''; if (!file) return;
+            const reader = new FileReader();
+            reader.onload = ev => {
+                try {
+                    const parsed = JSON.parse(ev.target.result);
+                    replaySession(Array.isArray(parsed) ? parsed : (parsed && parsed.frames) || [], (parsed && parsed.subject ? parsed.subject + ' · ' : '') + file.name);
+                } catch (err) { showToast('Not a session file: ' + err.message, true); }
+            };
+            reader.readAsText(file);
+        };
+        window.replayToggle = () => {
+            if (!replay.on) return;
+            if (replay.playing) { replay.base = clock(); replay.playing = false; }
+            else { if (replay.base >= dur()) { replay.base = 0; replay.i = -1; } replay.t0 = performance.now(); replay.playing = true; }
+            replayTick();
+        };
+        window.replaySeekTo = (u) => {
+            if (!replay.on) return;
+            replay.base = Math.max(0, Math.min(1, u)) * dur(); replay.t0 = performance.now(); replay.i = -1;
+            replayTick();
+        };
+        window.replaySetSpeed = (v) => { if (!(v > 0)) return; replay.base = clock(); replay.t0 = performance.now(); replay.speed = v; document.getElementById('replaySpeed').value = String(v); };
+        window.replayStop = () => {
+            if (!replay.on) return;
+            clearInterval(replay.timer); replay.timer = null;
+            replay.on = false; replay.playing = false; replay.frames = null; window._mhtReplay = false;
+            document.getElementById('replayBar').style.display = 'none';
+            document.getElementById('replayBtn').classList.remove('active');
+            resetMeters();
+        };
+        document.addEventListener('keydown', e => {
+            if (!replay.on || e.code !== 'Space' || /INPUT|TEXTAREA|SELECT/.test((e.target && e.target.tagName) || '')) return;
+            e.preventDefault(); replayToggle();
+        });
+
+        async function sendToMax(t, l, src) {
+            if (window._mhtReplay && src !== 'replay') return;   // during a replay only the recorded session goes out
             let p = {};
             if (t === 'face') {
                 FACE_KEY_INDICES.forEach(i => { if (l && l[i]) p[i] = { x: l[i].x, y: l[i].y }; });

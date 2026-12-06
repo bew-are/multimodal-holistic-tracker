@@ -58,6 +58,11 @@
             api.feed(vel(s, performance.now(), { x: t.x * asp, y: t.y }, (d(0, 5) + d(0, 9) + d(0, 17) + d(5, 17)) / 4));
         },
         face(cats) { if (active()) api.feed(M.faceFeatures(cats)); },
+        // replay of a recorded session: hand position inside the PIN area from the index fingertip (image coordinates)
+        point(s, x, y) {
+            if (!active() || typeof x !== 'number' || typeof y !== 'number') return; const hx = 1 - x, vy = 1 - y, a = M.inArea(hx, vy, S.area[s]);
+            pinHand[s] = { x: hx, y: vy, h: a.h, v: a.v, t: performance.now() }; api.feed({ [s + '.horizontal position']: a.h, [s + '.vertical position']: a.v });
+        },
         pinArea: () => pinOn && pinMode === 'area',
         pin(v) { pinOn = v; drawPin(); },
         pose(lm, asp) { if (active()) api.feed(M.poseFeatures(lm, asp)); },
@@ -65,6 +70,7 @@
         toggle
     };
     function soundIn() {
+        if (window._mhtReplay) return;   // a replayed session brings its own sound analysis
         const m = window._latestAudioMetrics; if (!m || m === lastAudio) return; lastAudio = m;
         if ((document.getElementById('adcBtn') || { classList: { contains: () => 0 } }).classList.contains('active')) { for (const k in m) put('audio.' + k, m[k]); for (const k of ['skewness', 'kurtosis', 'crest']) { const e = document.getElementById('audio-val-' + k); if (e) put('audio.' + k, parseFloat(e.innerText)); } }
     }
